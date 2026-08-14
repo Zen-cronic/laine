@@ -7,6 +7,6 @@ const globalForPg = globalThis as unknown as { pgPool?: Pool };
 export const db = (globalForPg.pgPool ??= new Pool({
   connectionString:
     process.env.DATABASE_URL ??
-    "postgresql://root@localhost:26257/regen?sslmode=disable",
+    "postgresql://root@localhost:26257/lane?sslmode=disable",
   max: 5,
 }));

@@ -1,32 +1,34 @@
 import type { PoolClient } from "pg";
 import { db } from "./db";
 
-// The clearance interlock. A clearance covers a set of isolation points (asset
-// ids). Granting is one SERIALIZABLE transaction: probe for conflicts, insert
-// the clearance + its points + the sealed decision, commit. Two concurrent
-// grants over overlapping points are textbook write skew — each probe sees
-// nothing, each insert would violate the invariant. CockroachDB's serializable
-// isolation makes the loser's commit fail with SQLSTATE 40001; the retry then
-// SEES the winner's rows and returns a clean business refusal.
+// The dock-booking interlock. A booking holds one dock for a time window.
+// Booking is one SERIALIZABLE transaction: probe the dock for overlapping
+// active windows, insert the booking + the sealed decision, commit. Two
+// concurrent bookings with overlapping windows are textbook write skew — each
+// probe sees nothing, each insert would violate the one-carrier-per-dock-window
+// invariant. CockroachDB's serializable isolation makes the loser's commit fail
+// with SQLSTATE 40001; the retry then SEES the winner's row and returns a clean
+// business refusal naming the carrier that holds the window.
 //
 // Deliberately NO SELECT FOR UPDATE: pessimistic locking would serialize the
 // race invisibly (blocking). Optimistic execution makes the isolation engine's
-// intervention observable — which is the point of the demo and the safety
+// intervention observable — which is the point of the demo and the trust
 // argument: the refusal comes from the database, not from application luck.
+// The probe reads the dock_bookings_probe (dock_id, window_start) index span
+// that a rival booking writes into — that overlap IS the interlock.
 
-export type GrantRequest = {
-  city: string;
-  crew: string;
-  assetIds: string[];
-  startsAt: Date;
-  endsAt: Date;
+export type BookingRequest = {
+  dockId: string;
+  carrier: string;
+  windowStart: Date;
+  windowEnd: Date;
   sessionId?: string;
   decision: { summary: string; evidence: Record<string, unknown>; approvedBy?: string };
 };
 
-export type GrantEvent = {
+export type BookingEvent = {
   at: string; // ISO timestamp
-  crew: string;
+  carrier: string;
   step:
     | "begin"
     | "probe-clear"
@@ -38,27 +40,27 @@ export type GrantEvent = {
   detail?: string;
 };
 
-export type GrantResult =
-  | { granted: true; clearanceId: string; events: GrantEvent[] }
-  | { granted: false; conflictingCrew: string | null; events: GrantEvent[] };
+export type BookingResult =
+  | { booked: true; bookingId: string; events: BookingEvent[] }
+  | { booked: false; conflictingCarrier: string | null; events: BookingEvent[] };
 
 const MAX_RETRIES = 3;
 
-export async function grantClearance(
-  req: GrantRequest,
+export async function bookDock(
+  req: BookingRequest,
   opts: {
     client?: PoolClient; // dedicated client = dedicated CRDB session (the race needs two)
-    onEvent?: (e: GrantEvent) => void;
+    onEvent?: (e: BookingEvent) => void;
     // Test/demo hook: awaited after the probe, before the inserts — lets a race
     // harness hold both transactions past the conflict check simultaneously.
     afterProbe?: () => Promise<void>;
   } = {},
-): Promise<GrantResult> {
+): Promise<BookingResult> {
   const client = opts.client ?? (await db.connect());
   const ownClient = !opts.client;
-  const events: GrantEvent[] = [];
-  const emit = (step: GrantEvent["step"], detail?: string) => {
-    const e = { at: new Date().toISOString(), crew: req.crew, step, detail };
+  const events: BookingEvent[] = [];
+  const emit = (step: BookingEvent["step"], detail?: string) => {
+    const e = { at: new Date().toISOString(), carrier: req.carrier, step, detail };
     events.push(e);
     opts.onEvent?.(e);
   };
@@ -69,60 +71,54 @@ export async function grantClearance(
         await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
         emit("begin", attempt > 1 ? `attempt ${attempt}` : undefined);
 
-        const { rows: conflicts } = await client.query<{ crew: string }>(
-          `SELECT DISTINCT c.crew
-           FROM clearance_points cp
-           JOIN clearances c ON c.id = cp.clearance_id
-           WHERE cp.asset_id = ANY($1::UUID[])
-             AND c.status = 'active'
-             AND c.starts_at < $3 AND c.ends_at > $2`,
-          [req.assetIds, req.startsAt, req.endsAt],
+        const { rows: conflicts } = await client.query<{ carrier: string }>(
+          `SELECT DISTINCT carrier
+           FROM dock_bookings@dock_bookings_probe
+           WHERE dock_id = $1
+             AND status = 'active'
+             AND window_start < $3 AND window_end > $2`,
+          [req.dockId, req.windowStart, req.windowEnd],
         );
 
         if (conflicts.length > 0) {
           await client.query("ROLLBACK");
-          emit("refused", `isolation points held by ${conflicts[0].crew}`);
-          return { granted: false, conflictingCrew: conflicts[0].crew, events };
+          emit("refused", `dock window held by ${conflicts[0].carrier}`);
+          return { booked: false, conflictingCarrier: conflicts[0].carrier, events };
         }
-        emit("probe-clear", `${req.assetIds.length} isolation points free`);
+        emit("probe-clear", "dock window free");
 
         await opts.afterProbe?.();
 
         const { rows } = await client.query<{ id: string }>(
-          `INSERT INTO clearances (city, crew, starts_at, ends_at, session_id)
+          `INSERT INTO dock_bookings (dock_id, carrier, window_start, window_end, session_id)
            VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-          [req.city, req.crew, req.startsAt, req.endsAt, req.sessionId ?? null],
+          [req.dockId, req.carrier, req.windowStart, req.windowEnd, req.sessionId ?? null],
         );
-        const clearanceId = rows[0].id;
+        const bookingId = rows[0].id;
+        // Seal the decision in the SAME transaction: a booking can never exist
+        // without its evidence, nor a booking decision without its booking.
         await client.query(
-          `INSERT INTO clearance_points (asset_id, clearance_id)
-           SELECT unnest($1::UUID[]), $2`,
-          [req.assetIds, clearanceId],
-        );
-        // Seal the decision in the SAME transaction: a clearance can never
-        // exist without its evidence, nor a decision without its clearance.
-        await client.query(
-          `INSERT INTO decisions (session_id, kind, summary, evidence, clearance_id, approved_by)
-           VALUES ($1, 'clearance', $2, $3, $4, $5)`,
+          `INSERT INTO decisions (session_id, kind, summary, evidence, booking_id, approved_by)
+           VALUES ($1, 'booking', $2, $3, $4, $5)`,
           [
             req.sessionId ?? null,
             req.decision.summary,
             JSON.stringify(req.decision.evidence),
-            clearanceId,
+            bookingId,
             req.decision.approvedBy ?? null,
           ],
         );
-        emit("inserted", `clearance ${clearanceId.slice(0, 8)}`);
+        emit("inserted", `booking ${bookingId.slice(0, 8)}`);
 
         await client.query("COMMIT");
         emit("committed");
-        return { granted: true, clearanceId, events };
+        return { booked: true, bookingId, events };
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});
         const pgErr = err as { code?: string; message?: string };
         if (pgErr.code === "40001" && attempt < MAX_RETRIES) {
           emit("retry-40001", pgErr.message?.slice(0, 120));
-          continue; // fresh probe next attempt will SEE the winner's committed rows
+          continue; // fresh probe next attempt will SEE the winner's committed row
         }
         throw err;
       }
@@ -131,24 +127,4 @@ export async function grantClearance(
   } finally {
     if (ownClient) (client as PoolClient).release();
   }
-}
-
-// Expand a clearance request to its isolation points: the named asset plus
-// connected/nearby conductors within radiusM (the physical span a ground
-// switch isolates). Server-side; the model never supplies asset ids.
-export async function isolationPointsFor(
-  city: string,
-  assetId: string,
-  radiusM = 150,
-): Promise<string[]> {
-  const { rows } = await db.query<{ id: string }>(
-    `SELECT b.id
-     FROM assets a
-     JOIN assets b ON b.city = a.city
-       AND ST_DWithin(b.geog, a.geog, $3)
-       AND b.class IN ('substation','power_line','cable','transformer','switch')
-     WHERE a.id = $1 AND a.city = $2`,
-    [assetId, city, radiusM],
-  );
-  return rows.map((r) => r.id);
 }
