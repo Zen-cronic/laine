@@ -9,8 +9,12 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection, Point, Polygon } from "geojson";
 import type { LayerId } from "../ai/types";
 
-// Keyless light basemap — roads read clearly, which is the whole subject here.
-const STYLE = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
+// Keyless CARTO basemaps. The surrounding control tower owns theme state;
+// switching themes reconstructs the map so labels and road contrast stay useful.
+const STYLES = {
+  light: "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+} as const;
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -55,6 +59,7 @@ function animateReveal(
 
 // Sub-layers rendered from each logical source, in FIXED z-order (bottom→top).
 const SUBLAYERS: Record<string, string[]> = {
+  routes: ["routes"],
   exposure: ["exposure", "exposure-line"],
   reach: ["reach-fill", "reach"],
   facilities: ["facilities-point", "facilities-dc"],
@@ -67,9 +72,13 @@ const SUBLAYERS: Record<string, string[]> = {
 export default function MapView({
   apiRef,
   center,
+  theme = "dark",
+  onApiReady,
 }: {
   apiRef: React.MutableRefObject<MapApi | null>;
   center: { lon: number; lat: number };
+  theme?: "light" | "dark";
+  onApiReady?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -85,7 +94,7 @@ export default function MapView({
 
     const map = new MLMap({
       container: containerRef.current,
-      style: STYLE,
+      style: STYLES[theme],
       center: [center.lon, center.lat],
       zoom: 9.6,
       attributionControl: { compact: true },
@@ -100,10 +109,22 @@ export default function MapView({
     // which stalls layer setup on slow/software GL.)
     map.once("style.load", () => {
       const sources: LayerId[] = [
-        "exposure", "reach", "facilities", "roadEvents", "bookings", "memories", "shipments",
+        "routes", "exposure", "reach", "facilities", "roadEvents", "bookings", "memories", "shipments",
       ];
       for (const s of sources) map.addSource(s, { type: "geojson", data: EMPTY });
       map.addSource("highlight", { type: "geojson", data: EMPTY });
+
+      map.addLayer({
+        id: "routes",
+        source: "routes",
+        type: "line",
+        paint: {
+          "line-color": ["case", ["get", "risk"], "#f5a524", "#60a5fa"],
+          "line-width": ["case", ["get", "risk"], 3, 1.6],
+          "line-opacity": ["case", ["get", "risk"], 0.9, 0.45],
+          "line-dasharray": [1, 1.4],
+        },
+      });
 
       map.addLayer({
         id: "exposure",
@@ -396,16 +417,19 @@ export default function MapView({
         }, 6000);
       },
     };
+    onApiReady?.();
 
     return () => {
       apiRef.current = null;
+      onApiReady?.();
       mapRef.current = null;
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
       map.remove();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // center is a fixed workspace coordinate; values are listed to avoid
+    // rebuilding the map when an equivalent object is created by the caller.
+  }, [apiRef, center.lat, center.lon, onApiReady, theme]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

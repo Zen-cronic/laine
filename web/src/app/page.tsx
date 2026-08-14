@@ -1,26 +1,51 @@
 "use client";
 
-import { useRef } from "react";
-import Chat from "../components/chat";
-import MapView, { type MapApi } from "../components/map";
-import Rail from "../components/rail";
+import { DatabaseZap, Layers3, Radio, RefreshCw, Sparkles } from "lucide-react";
+import { DataState } from "@/components/data-state";
+import NetworkWorkspace from "@/components/network-workspace";
+import { useOperations } from "@/components/operations-provider";
+import PageHeader from "@/components/page-header";
+import { useRuntime } from "@/components/runtime-provider";
+import { Button } from "@/components/ui/button";
 
-export default function Home() {
-  const mapApi = useRef<MapApi | null>(null);
+export default function RegenMapPage() {
+  const { data, refresh } = useOperations();
+  const { setCopilotOpen } = useRuntime();
 
   return (
-    <main className="relative h-dvh w-dvw overflow-hidden bg-zinc-950">
-      <MapView apiRef={mapApi} center={{ lon: -79.38, lat: 43.65 }} />
-      <Rail />
-      <aside className="absolute right-4 top-4 bottom-4 flex w-96 flex-col rounded-xl border border-zinc-800 bg-zinc-950/85 p-4 backdrop-blur">
-        <h1 className="mb-1 text-sm font-semibold tracking-wide text-zinc-300">
-          lane memory <span className="font-normal text-zinc-500">· CockroachDB</span>
-        </h1>
-        <p className="mb-2 text-[11px] text-zinc-500">
-          Simulated fleet exercise over real GTA facilities and live Ontario 511 road events.
-        </p>
-        <Chat mapApi={mapApi} />
-      </aside>
-    </main>
+    <DataState>
+      <div className="page-stack network-page">
+        <PageHeader
+          eyebrow="Regen Map · Powered by CockroachDB"
+          title="See the freight network remember."
+          description="A live GTA operations map where Ontario 511 disruptions, exercise loads, spatial exposure, and institutional lane memory resolve into one durable operational picture."
+          actions={
+            <>
+              <Button variant="outline" onClick={() => void refresh()}><RefreshCw /> Refresh layers</Button>
+              <Button onClick={() => setCopilotOpen(true)}><Sparkles /> Ask about this map</Button>
+            </>
+          }
+        />
+
+        <div className="regen-proof-strip" aria-label="Regen Map data sources">
+          <span>
+            <DatabaseZap />
+            <small>Persistent intelligence</small>
+            <strong>{data?.stats.memories ?? 0} memories · {data?.stats.decisions ?? 0} sealed decisions</strong>
+          </span>
+          <span>
+            <Radio />
+            <small>Live ground truth</small>
+            <strong>{data?.stats.roadEvents ?? 0} Ontario 511 events</strong>
+          </span>
+          <span>
+            <Layers3 />
+            <small>Operational canvas</small>
+            <strong>Routes · exposure · facilities</strong>
+          </span>
+        </div>
+        <NetworkWorkspace />
+      </div>
+    </DataState>
   );
 }

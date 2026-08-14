@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import type { FeatureCollection } from "geojson";
 
 export type LayerId =
+  | "routes"
   | "facilities"
   | "shipments"
   | "roadEvents"

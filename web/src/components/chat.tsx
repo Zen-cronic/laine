@@ -4,8 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import type { FeatureCollection } from "geojson";
-import type { LayerId, MapLayerData, RegenUIMessage } from "../ai/types";
-import type { MapApi } from "./map";
+import { Check, Database, LoaderCircle, Send, ShieldCheck, Sparkles, X } from "lucide-react";
+import type { LayerId, MapLayerData, RegenUIMessage } from "@/ai/types";
+import { cn } from "@/lib/utils";
+import { useRuntime } from "./runtime-provider";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
 
 function getSessionId() {
   if (typeof window === "undefined") return "";
@@ -17,9 +21,17 @@ function getSessionId() {
   return id;
 }
 
-export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi | null> }) {
+const suggestedPrompts = [
+  "What is exposed by live GTA closures?",
+  "Recall dock constraints at our busiest DC",
+  "Run the two-carrier slot race",
+];
+
+export default function Chat() {
   const [input, setInput] = useState("");
   const [sessionId] = useState(getSessionId);
+  const { mapApi, mapEpoch } = useRuntime();
+  const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, sendMessage, status, setMessages } = useChat<RegenUIMessage>({
     transport: new DefaultChatTransport({
       api: "/api/chat",
@@ -27,226 +39,210 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
     }),
   });
 
-  // Restore the durable transcript from CockroachDB. Its data-map parts flow
-  // through the same paint effect below — the map rebuilds itself from memory.
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !sessionId) return;
     restored.current = true;
     fetch(`/api/sessions/${sessionId}`)
-      .then((r) => (r.ok ? r.json() : null))
+      .then((response) => (response.ok ? response.json() : null))
       .then((data: { messages: RegenUIMessage[] } | null) => {
         if (data && data.messages.length > 0) setMessages(data.messages);
       });
+    // setMessages is stable within the AI SDK chat instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  // Last-write-wins per layer across the whole conversation. `rev` is the paint
-  // dedup key: row counts repeat (picks is always 3), so keying a repaint on
-  // rowCount silently drops the second emission — a rev never repeats.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages, status]);
+
   const latest = useMemo(() => {
-    const m = new Map<LayerId, MapLayerData>();
-    for (const msg of messages)
-      for (const part of msg.parts)
-        if (part.type === "data-map") m.set(part.data.layer, part.data);
-    return m;
+    const result = new Map<LayerId, MapLayerData>();
+    for (const message of messages) {
+      for (const part of message.parts) {
+        if (part.type === "data-map") result.set(part.data.layer, part.data);
+      }
+    }
+    return result;
   }, [messages]);
 
-  // One-shot UI commands (data-ui parts carry a fresh UUID id each): apply once.
   const appliedUi = useRef(new Set<string>());
   useEffect(() => {
-    for (const msg of messages)
-      for (const part of msg.parts) {
+    if (!mapApi.current) return;
+    for (const message of messages) {
+      for (const part of message.parts) {
         if (part.type !== "data-ui" || !part.id || appliedUi.current.has(part.id)) continue;
         appliedUi.current.add(part.id);
-        const cmd = part.data;
-        if (cmd.action === "setLayer") mapApi.current?.setVisible(cmd.layer, cmd.visible);
-        else if (cmd.action === "focusFacility") mapApi.current?.focusPoint(cmd.lon, cmd.lat, cmd.label);
-        else if (cmd.action === "highlightExtreme") mapApi.current?.highlightExtreme(cmd.which);
+        const command = part.data;
+        if (command.action === "setLayer") mapApi.current.setVisible(command.layer, command.visible);
+        else if (command.action === "focusFacility") mapApi.current.focusPoint(command.lon, command.lat, command.label);
+        else if (command.action === "highlightExtreme") mapApi.current.highlightExtreme(command.which);
       }
-  }, [messages, mapApi]);
+    }
+  }, [messages, mapApi, mapEpoch]);
 
   const painted = useRef(new Map<LayerId, string>());
   useEffect(() => {
+    if (!mapApi.current) return;
     for (const [layer, data] of latest) {
       if (data.status !== "ready" || painted.current.get(layer) === data.rev) continue;
       painted.current.set(layer, data.rev);
-      if (data.bbox) mapApi.current?.flyToBbox(data.bbox);
+      if (data.bbox) mapApi.current.flyToBbox(data.bbox);
       if (data.kind === "inline" && data.geojson) {
-        mapApi.current?.paint(layer, data.geojson);
+        mapApi.current.paint(layer, data.geojson);
       } else if (data.kind === "handle" && data.handle) {
-        const rev = data.rev;
+        const revision = data.rev;
         fetch(`/api/layers/${data.handle}`)
-          .then((r) => (r.ok ? r.json() : null))
+          .then((response) => (response.ok ? response.json() : null))
           .then((geojson: FeatureCollection | null) => {
-            // Only paint if this rev is still the latest for the layer.
-            if (geojson && painted.current.get(layer) === rev)
-              mapApi.current?.paint(layer, geojson);
+            if (geojson && painted.current.get(layer) === revision) mapApi.current?.paint(layer, geojson);
           });
       }
     }
-  }, [latest, mapApi]);
+  }, [latest, mapApi, mapEpoch]);
+
+  function submit(text: string) {
+    const clean = text.trim();
+    if (!clean || status !== "ready") return;
+    void sendMessage({ text: clean });
+    setInput("");
+  }
 
   return (
-    <div className="flex h-full flex-col gap-2">
-      <div className="flex-1 space-y-3 overflow-y-auto pr-1">
-        {messages.map((msg) => (
-          <div key={msg.id} className="text-sm">
-            <span className="mr-2 font-mono text-xs uppercase text-zinc-500">
-              {msg.role === "user" ? "you" : "agent"}
-            </span>
-            {msg.parts.map((part, i) => {
-              if (part.type === "text")
-                return (
-                  <span key={i} className="whitespace-pre-wrap text-zinc-200">
-                    {part.text}
-                  </span>
-                );
-              if (part.type === "data-map")
-                return (
-                  <span
-                    key={i}
-                    className="mr-1 inline-block rounded bg-cyan-950 px-2 py-0.5 text-xs text-cyan-300"
-                  >
-                    {part.data.status === "loading" ? "⋯ " : "◆ "}
-                    {part.data.label}
-                  </span>
-                );
-              if (part.type === "data-race") {
-                const r = part.data;
-                const actors = [...new Set(r.events.map((e) => e.actor))];
-                return (
-                  <div key={i} className="my-2 rounded-md border border-zinc-700 bg-zinc-900/80 p-2 text-xs">
-                    <div className="mb-1 font-mono text-[10px] uppercase tracking-wide text-zinc-400">
-                      Slot race · SERIALIZABLE {r.status === "running" ? "· running…" : ""}
-                    </div>
-                    {actors.map((actor) => (
-                      <div key={actor} className="mb-1">
-                        <span className="font-mono text-[10px] text-zinc-500">{actor}</span>
-                        <div className="flex flex-wrap gap-1">
-                          {r.events
-                            .filter((e) => e.actor === actor)
-                            .map((e, j) => (
-                              <span
-                                key={j}
-                                className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                                  e.step === "retry-40001"
-                                    ? "bg-red-950 text-red-300"
-                                    : e.step === "committed"
-                                      ? "bg-emerald-950 text-emerald-300"
-                                      : e.step === "refused"
-                                        ? "bg-amber-950 text-amber-300"
-                                        : "bg-zinc-800 text-zinc-300"
-                                }`}
-                                title={e.detail}
-                              >
-                                {e.step}
-                              </span>
-                            ))}
-                        </div>
-                      </div>
-                    ))}
-                    {r.outcome && (
-                      <div className="mt-1 text-zinc-300">
-                        <span className="text-emerald-400">{r.outcome.winner}</span> holds the dock window ·{" "}
-                        <span className="text-amber-400">{r.outcome.refused}</span> refused by the database
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-              if (part.type === "data-approval") {
-                const a = part.data;
-                return (
-                  <div key={i} className="my-2 rounded-md border border-indigo-800 bg-indigo-950/40 p-2 text-xs">
-                    <div className="mb-1 font-mono text-[10px] uppercase tracking-wide text-indigo-400">
-                      Reroute proposal — needs your approval
-                    </div>
-                    <div className="text-zinc-200">
-                      {a.carrier} · <strong>{a.subject}</strong>
-                    </div>
-                    <div className="mt-0.5 text-zinc-400">{a.detail}</div>
-                    {a.citedEvents.length > 0 && (
-                      <ul className="mt-1 space-y-0.5 text-zinc-400">
-                        {a.citedEvents.map((ev, j) => (
-                          <li key={j}>
-                            <span className="text-red-400">[live · {ev.roadway}]</span>{" "}
-                            {ev.description.slice(0, 110)}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {a.citedMemories.length > 0 && (
-                      <ul className="mt-1 space-y-0.5 text-zinc-400">
-                        {a.citedMemories.map((m, j) => (
-                          <li key={j}>
-                            <span className="text-amber-400">[{m.kind}]</span> {m.text}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <button
-                      className="mt-2 rounded bg-indigo-700 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-600"
-                      onClick={() =>
-                        sendMessage({
-                          text: `Approved — reroute ${a.carrier} (${a.subject}).`,
-                        })
-                      }
-                    >
-                      Approve reroute
-                    </button>
-                  </div>
-                );
-              }
-              if (part.type.startsWith("tool-")) {
-                const t = part as { type: string; state?: string };
-                const done = t.state === "output-available";
-                const failed = t.state === "output-error";
-                return (
-                  <span
-                    key={i}
-                    className={`mr-1 inline-block rounded px-2 py-0.5 font-mono text-xs ${
-                      failed
-                        ? "bg-red-950 text-red-300"
-                        : done
-                          ? "bg-zinc-800 text-zinc-400"
-                          : "animate-pulse bg-zinc-800 text-zinc-200"
-                    }`}
-                  >
-                    {failed ? "✕" : done ? "✓" : "▸"} {part.type.slice(5)}
-                  </span>
-                );
-              }
-              return null;
-            })}
+    <div className="chat-root">
+      <div className="chat-scroll" ref={scrollRef}>
+        {messages.length === 0 && (
+          <div className="chat-welcome">
+            <span className="chat-welcome-icon"><Sparkles /></span>
+            <h3>Ask the operation, not the map.</h3>
+            <p>I recall institutional lane knowledge, inspect live disruptions, and propose bounded actions with evidence.</p>
+            <div className="prompt-list">
+              {suggestedPrompts.map((prompt) => (
+                <button key={prompt} type="button" onClick={() => submit(prompt)} disabled={status !== "ready"}>
+                  {prompt}<span>↗</span>
+                </button>
+              ))}
+            </div>
           </div>
+        )}
+
+        {messages.map((message) => (
+          <article key={message.id} className="chat-message" data-role={message.role}>
+            <span className="chat-role">{message.role === "user" ? "You" : "LaneMemory"}</span>
+            <div className="chat-message-body">
+              {message.parts.map((part, index) => {
+                if (part.type === "text") {
+                  return <p key={index} className="chat-text">{part.text}</p>;
+                }
+
+                if (part.type === "data-map") {
+                  return (
+                    <Badge key={index} variant="default" className="chat-data-badge">
+                      {part.data.status === "loading" ? <LoaderCircle className="spin" /> : <Check />}
+                      {part.data.label}
+                    </Badge>
+                  );
+                }
+
+                if (part.type === "data-race") {
+                  const race = part.data;
+                  const actors = [...new Set(race.events.map((event) => event.actor))];
+                  return (
+                    <div key={index} className="chat-race-card">
+                      <div className="chat-card-kicker"><Database /> Slot race · SERIALIZABLE</div>
+                      {actors.map((actor) => (
+                        <div key={actor} className="chat-race-lane">
+                          <strong>{actor}</strong>
+                          <div>
+                            {race.events.filter((event) => event.actor === actor).map((event, eventIndex) => (
+                              <span key={eventIndex} data-step={event.step} title={event.detail}>{event.step}</span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      {race.outcome && (
+                        <p><strong>{race.outcome.winner}</strong> holds the window. {race.outcome.refused} was refused by CockroachDB.</p>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (part.type === "data-approval") {
+                  const approval = part.data;
+                  return (
+                    <div key={index} className="chat-approval-card">
+                      <div className="chat-card-kicker"><ShieldCheck /> Human approval required</div>
+                      <h4>{approval.carrier} · {approval.subject}</h4>
+                      <p>{approval.detail}</p>
+                      <div className="approval-evidence">
+                        {approval.citedEvents.map((event, eventIndex) => (
+                          <span key={`event-${eventIndex}`}><b>Live · {event.roadway}</b>{event.description.slice(0, 110)}</span>
+                        ))}
+                        {approval.citedMemories.map((memory, memoryIndex) => (
+                          <span key={`memory-${memoryIndex}`}><b>{memory.kind.replaceAll("_", " ")}</b>{memory.text}</span>
+                        ))}
+                      </div>
+                      <Button
+                        variant="accent"
+                        size="sm"
+                        onClick={() => submit(`Approved — reroute ${approval.carrier} (${approval.subject}).`)}
+                        disabled={status !== "ready"}
+                      >
+                        <ShieldCheck /> Approve reroute
+                      </Button>
+                    </div>
+                  );
+                }
+
+                if (part.type.startsWith("tool-")) {
+                  const tool = part as { type: string; state?: string };
+                  const done = tool.state === "output-available";
+                  const failed = tool.state === "output-error";
+                  return (
+                    <span key={index} className={cn("chat-tool-chip", failed && "is-failed", !done && !failed && "is-running")}>
+                      {failed ? <X /> : done ? <Check /> : <LoaderCircle className="spin" />}
+                      {part.type.slice(5).replaceAll("_", " ")}
+                    </span>
+                  );
+                }
+
+                return null;
+              })}
+            </div>
+          </article>
         ))}
-        {status === "submitted" && (
-          <div className="text-xs text-zinc-500">thinking…</div>
+
+        {(status === "submitted" || status === "streaming") && (
+          <div className="chat-thinking" role="status"><LoaderCircle className="spin" /> Reading the operation…</div>
         )}
       </div>
+
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!input.trim()) return;
-          sendMessage({ text: input });
-          setInput("");
+        className="chat-composer"
+        data-status={status}
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(input);
         }}
-        className="flex gap-2"
       >
-        <input
+        <label htmlFor="lane-copilot-input" className="sr-only">Ask LaneMemory</label>
+        <textarea
+          id="lane-copilot-input"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Closure on the 401 — what's exposed?"
-          className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-cyan-600"
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              submit(input);
+            }
+          }}
+          placeholder="Ask about an exposed load, site, or dock…"
+          rows={2}
         />
-        <button
-          type="submit"
-          disabled={status !== "ready"}
-          className="rounded-md bg-cyan-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
-          Ask
-        </button>
+        <Button type="submit" size="icon" disabled={status !== "ready" || !input.trim()} aria-label="Send message">
+          <Send />
+        </Button>
+        <span className="chat-memory-note"><Database /> Transcript stored in CockroachDB</span>
       </form>
     </div>
   );
