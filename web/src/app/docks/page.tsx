@@ -115,7 +115,7 @@ export default function DocksPage() {
                 <span className="panel-kicker">Concurrency proof</span>
                 <h2 id="race-title">The Slot Race</h2>
               </div>
-              <Badge variant="warning">2 SQL identities</Badge>
+              <Badge variant="warning">2 concurrent sessions</Badge>
             </div>
             <p className="race-intro">Two carrier agents cross the overlap probe before either writes. CockroachDB decides which transaction survives.</p>
 

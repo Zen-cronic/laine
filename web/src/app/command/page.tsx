@@ -87,7 +87,7 @@ export default function CommandPage() {
               <h2 id="active-loads-title">Active loads</h2>
             </div>
             <Button variant="outline" size="sm" asChild>
-              <Link href="/"><Route /> Open Regen Map</Link>
+              <Link href="/"><Route /> Open network map</Link>
             </Button>
           </div>
           <ShipmentList shipments={data?.shipments ?? []} limit={6} />

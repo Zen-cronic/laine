@@ -27,7 +27,7 @@ import { formatRelative } from "@/lib/operations";
 import { cn } from "@/lib/utils";
 
 const navigation = [
-  { href: "/", label: "Regen Map", icon: Route },
+  { href: "/", label: "Network map", icon: Route },
   { href: "/command", label: "Command", icon: LayoutDashboard },
   { href: "/shipments", label: "Shipments", icon: PackageSearch },
   { href: "/docks", label: "Docks", icon: Warehouse },
@@ -35,9 +35,9 @@ const navigation = [
 ];
 
 const pageTitles: Record<string, { eyebrow: string; title: string }> = {
-  "/": { eyebrow: "CockroachDB spatial intelligence", title: "Regen Map" },
+  "/": { eyebrow: "CockroachDB spatial intelligence", title: "Network map" },
   "/command": { eyebrow: "GTA operations", title: "Command" },
-  "/network": { eyebrow: "CockroachDB spatial intelligence", title: "Regen Map" },
+  "/network": { eyebrow: "CockroachDB spatial intelligence", title: "Network map" },
   "/shipments": { eyebrow: "Exercise fleet", title: "Shipments" },
   "/docks": { eyebrow: "Transactional capacity", title: "Docks" },
   "/memory": { eyebrow: "CockroachDB system of record", title: "Memory" },

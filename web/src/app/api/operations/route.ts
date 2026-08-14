@@ -91,8 +91,14 @@ function evidenceRecord(value: DecisionRow["evidence"]) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const city = "toronto";
+  // Read the caller's session so the Memory view shows the same two scopes the
+  // agent recalls from — institutional memory PLUS what this session taught it.
+  // Without it, "remember X" then opening the Memory tab is a silent no-op.
+  const sessionParam = new URL(request.url).searchParams.get("sessionId");
+  const sessionId = /^[0-9a-f-]{36}$/i.test(sessionParam ?? "") ? sessionParam! : null;
+  const memoryScopes = sessionId ? [ORG_SESSION[city], sessionId] : [ORG_SESSION[city]];
   try {
     const [
       shipmentResult,
@@ -149,10 +155,10 @@ export async function GET() {
                 ST_X(m.geog::GEOMETRY) AS lon, ST_Y(m.geog::GEOMETRY) AS lat
          FROM memories m
          LEFT JOIN facilities f ON f.id = m.facility_id
-         WHERE m.session_id = $1
+         WHERE m.session_id = ANY($1::UUID[])
          ORDER BY m.created_at DESC
          LIMIT 40`,
-        [ORG_SESSION[city]],
+        [memoryScopes],
       ),
       db.query<DecisionRow>(
         `SELECT id, kind, summary, evidence, approved_by,
@@ -173,12 +179,12 @@ export async function GET() {
       ),
       db.query<StatsRow>(
         `SELECT
-           (SELECT count(*) FROM memories)::INT8 AS memories,
+           (SELECT count(*) FROM memories WHERE session_id = ANY($2::UUID[]))::INT8 AS memories,
            (SELECT count(*) FROM dock_bookings WHERE status = 'active')::INT8 AS bookings,
            (SELECT count(*) FROM decisions)::INT8 AS decisions,
            (SELECT count(*) FROM facilities WHERE city = $1)::INT8 AS facilities,
            (SELECT count(*) FROM road_events WHERE lon BETWEEN -80.4 AND -78.4 AND lat BETWEEN 43.1 AND 44.3)::INT8 AS road_events`,
-        [city],
+        [city, memoryScopes],
       ),
       exposureGeoJSON(city),
     ]);

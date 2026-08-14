@@ -498,7 +498,10 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
         const afterProbe = () => {
           past++;
           if (past === 2) release();
-          return barrier;
+          // Never wait forever: if a racer dies before signalling, the drill
+          // degrades into a sequential attempt instead of stranding an open
+          // transaction on a pooled connection.
+          return Promise.race([barrier, new Promise<void>((r) => setTimeout(r, 5000))]);
         };
         // Race a window 1h after the dock's latest active booking (or now) —
         // repeated drills each get a fresh window instead of tripping the
@@ -513,7 +516,7 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
         const windowEnd = new Date(windowStart.getTime() + 2 * 3600_000);
         const [c1, c2] = await Promise.all([db.connect(), db.connect()]);
         try {
-          const [r1] = await Promise.all([
+          const [r1, r2] = await Promise.all([
             bookDock(
               {
                 dockId: d.id, carrier: carriers[0].name, windowStart, windowEnd,
@@ -531,6 +534,23 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
               { client: c2, afterProbe, onEvent },
             ),
           ]);
+          // Read the outcome from BOTH results: if neither booked (the window
+          // was already held), there is no winner to name and saying otherwise
+          // would report a refusal for a booking that never happened.
+          const booked = [r1, r2].filter((r) => r.booked);
+          if (booked.length !== 1) {
+            stream("done");
+            await emitBookings(city);
+            return {
+              facility: f.name,
+              dock: d.name,
+              raced: false,
+              reason:
+                booked.length === 0
+                  ? "Both requests were refused — that window is already held, so no write-skew race occurred."
+                  : "Both requests committed — the windows did not overlap, so no conflict was possible.",
+            };
+          }
           const winner = r1.booked ? carriers[0].name : carriers[1].name;
           const refused = r1.booked ? carriers[1].name : carriers[0].name;
           stream("done", { winner, refused });
@@ -542,7 +562,7 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
             winner,
             refused,
             serializationConflictObserved: saw40001,
-            note: "Both transactions passed their overlap probe before either inserted; the database, not the application, refused the second booking. The repeatable proof (scripts/test-slot-race.mts) runs the same race as two separate SQL identities.",
+            note: "Both transactions passed their overlap probe before either inserted; the database, not the application, refused the second booking. This drill races two concurrent sessions from the app's pool; scripts/test-slot-race.mts runs the same race as two separately-authenticated SQL users.",
           };
         } finally {
           c1.release();

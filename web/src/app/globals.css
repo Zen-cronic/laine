@@ -3061,10 +3061,12 @@ a {
     display: inline-flex;
   }
 
-  .topbar-title-group > div > span,
-  .exercise-badge {
+  .topbar-title-group > div > span {
     display: none;
   }
+
+  /* The exercise disclosure stays visible at every breakpoint — it is the one
+     label that must never be responsive away. */
 
   .app-content {
     overflow: visible;

@@ -81,6 +81,11 @@ export async function bookDock(
         );
 
         if (conflicts.length > 0) {
+          // Signal the barrier before returning. A racer whose probe found a
+          // conflict is still a participant: if it leaves without signalling,
+          // a barrier waiting on both would strand its sibling inside an open
+          // transaction, holding a pooled client until the request dies.
+          await opts.afterProbe?.();
           await client.query("ROLLBACK");
           emit("refused", `dock window held by ${conflicts[0].carrier}`);
           return { booked: false, conflictingCarrier: conflicts[0].carrier, events };

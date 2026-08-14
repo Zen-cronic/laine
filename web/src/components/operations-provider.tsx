@@ -19,7 +19,13 @@ export function OperationsProvider({ children }: { children: React.ReactNode }) 
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch("/api/operations", { cache: "no-store" });
+      // Pass the chat session so the Memory view reflects both scopes the agent
+      // recalls from: institutional memory and what this session taught it.
+      const sessionId = typeof window === "undefined" ? null : localStorage.getItem("lane-session");
+      const response = await fetch(
+        sessionId ? `/api/operations?sessionId=${encodeURIComponent(sessionId)}` : "/api/operations",
+        { cache: "no-store" },
+      );
       if (!response.ok) throw new Error("Operations data is temporarily unavailable");
       setData((await response.json()) as OperationsSnapshot);
       setError(null);

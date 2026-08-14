@@ -24,6 +24,26 @@ const EVENT_BBOX: Record<string, [number, number, number, number]> = {
 
 const int8ToHex = (id: string) => BigInt(id).toString(16);
 
+// A closure counts against a load only if it is in force RIGHT NOW and actually
+// shuts a corridor. Three properties of the real Ontario 511 feed make the naive
+// filter (`is_full_closure AND ends_at > now()`) badly wrong:
+//   · `starts_at` is often days ahead — a project scheduled for Sunday would be
+//     scored against a load whose SLA expires tonight.
+//   · "full closure" on a ramp means all lanes *of the ramp*; 72 of 95 such rows
+//     in a live GTA pull are ramp work, which closes no through lane.
+//   · a recurring "Nightly" project's `ends_at` is the project end, not tonight's
+//     window, so it reads as continuous for weeks.
+// Filtering these leaves the closures a dispatcher would actually route around,
+// and makes the result correctly time-of-day dependent.
+const IN_FORCE_CLOSURE = `kind IN ('roadwork','accidentsAndIncidents')
+         AND is_full_closure
+         AND (starts_at IS NULL OR starts_at <= now())
+         AND (ends_at IS NULL OR ends_at > now())
+         AND description NOT ILIKE '%ramp%'
+         AND (description NOT ILIKE '%nightly%'
+              OR extract(hour FROM now() AT TIME ZONE 'America/Toronto') >= 21
+              OR extract(hour FROM now() AT TIME ZONE 'America/Toronto') < 5)`;
+
 export async function facilitiesGeoJSON(city: string, categories?: string[]) {
   const { rows } = await db.query<{
     name: string | null; category: string; lon: number; lat: number;
@@ -137,8 +157,7 @@ export async function exposureClusters(city: string): Promise<ExposureCluster[]>
   const { rows } = await db.query<ExposureCluster>(
     `WITH ev AS (
        SELECT id, roadway, direction, description, geog FROM road_events
-       WHERE kind IN ('roadwork','accidentsAndIncidents') AND is_full_closure
-         AND (ends_at IS NULL OR ends_at > now())
+       WHERE ${IN_FORCE_CLOSURE}
      ),
      hit AS (
        SELECT DISTINCT ON (s.id) s.id, s.value_cad, s.sla_at,
@@ -184,8 +203,7 @@ export async function atRiskShipments(city: string): Promise<AtRiskShipment[]> {
   const { rows } = await db.query<AtRiskShipment>(
     `WITH ev AS (
        SELECT id, roadway, direction, description, geog FROM road_events
-       WHERE kind IN ('roadwork','accidentsAndIncidents') AND is_full_closure
-         AND (ends_at IS NULL OR ends_at > now())
+       WHERE ${IN_FORCE_CLOSURE}
      )
      SELECT DISTINCT ON (s.id) s.id, c.name AS carrier, s.commodity, s.value_cad,
             (extract(epoch FROM (s.sla_at - now())) / 3600.0)::FLOAT8 AS sla_hours,
@@ -209,8 +227,7 @@ export async function exposureGeoJSON(city: string) {
   }>(
     `WITH ev AS (
        SELECT geog FROM road_events
-       WHERE kind IN ('roadwork','accidentsAndIncidents') AND is_full_closure
-         AND (ends_at IS NULL OR ends_at > now())
+       WHERE ${IN_FORCE_CLOSURE}
      ),
      hit AS (
        SELECT DISTINCT s.id, s.h3_8, s.value_cad

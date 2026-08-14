@@ -16,7 +16,7 @@ export default function RegenMapPage() {
     <DataState>
       <div className="page-stack network-page">
         <PageHeader
-          eyebrow="Regen Map · Powered by CockroachDB"
+          eyebrow="Network map · Powered by CockroachDB"
           title="See the freight network remember."
           description="A live GTA operations map where Ontario 511 disruptions, exercise loads, spatial exposure, and institutional lane memory resolve into one durable operational picture."
           actions={
@@ -27,7 +27,7 @@ export default function RegenMapPage() {
           }
         />
 
-        <div className="regen-proof-strip" aria-label="Regen Map data sources">
+        <div className="regen-proof-strip" aria-label="Network map data sources">
           <span>
             <DatabaseZap />
             <small>Persistent intelligence</small>
