@@ -19,14 +19,17 @@ page.on("console", (m) => {
 });
 
 await page.goto(BASE, { waitUntil: "domcontentloaded" });
-const input = page.locator("form input");
-const send = page.locator("button[type=submit]");
+await page.getByRole("button", { name: "Ask LaneMemory" }).click();
+const input = page.locator("#lane-copilot-input");
+const send = page.getByRole("button", { name: "Send message" });
 
 async function turn(text: string) {
   await input.fill(text);
   await send.click();
-  // Streaming done = the submit button re-enables.
-  await page.waitForSelector("button[type=submit]:not([disabled])", { timeout: TURN_TIMEOUT });
+  // Streaming done = the durable composer returns to ready. The send button
+  // remains disabled while its text area is empty, independent of chat state.
+  await page.waitForSelector(".chat-composer:not([data-status='ready'])", { timeout: 10_000 });
+  await page.waitForSelector(".chat-composer[data-status='ready']", { timeout: TURN_TIMEOUT });
 }
 
 // Beat 1 — cold start: the situation assembles.
@@ -42,7 +45,8 @@ console.log("approval card:", (await card.count()) > 0 ? "visible" : "MISSING");
 
 // Beat 3 — human approves; decision seals.
 await page.getByRole("button", { name: "Approve reroute" }).first().click();
-await page.waitForSelector("button[type=submit]:not([disabled])", { timeout: TURN_TIMEOUT });
+await page.waitForSelector(".chat-composer:not([data-status='ready'])", { timeout: 10_000 });
+await page.waitForSelector(".chat-composer[data-status='ready']", { timeout: TURN_TIMEOUT });
 const sealedChip = page.locator("text=approveReroute").first();
 console.log("reroute sealed:", (await sealedChip.count()) > 0 ? "tool chip visible" : "MISSING");
 
