@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type Stats = { memories: number; clearances: number; decisions: number };
+type Stats = { memories: number; bookings: number; decisions: number };
 
 // Diegetic rail: the CockroachDB memory layer, persistently visible. Counts
 // poll the database and pulse on change — the video's footage mandate anchor.
@@ -47,7 +47,7 @@ export default function Rail() {
         <>
           {" — "}
           <span className="text-amber-300">{stats.memories} memories</span> ·{" "}
-          <span className="text-yellow-300">{stats.clearances} clearances</span> ·{" "}
+          <span className="text-yellow-300">{stats.bookings} bookings</span> ·{" "}
           <span className="text-emerald-300">{stats.decisions} decisions</span>
         </>
       )}

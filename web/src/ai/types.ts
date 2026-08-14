@@ -2,13 +2,14 @@ import type { UIMessage } from "ai";
 import type { FeatureCollection } from "geojson";
 
 export type LayerId =
-  | "assets"
-  | "outages"
-  | "impact"
-  | "crews"
-  | "catchment"
+  | "facilities"
+  | "shipments"
+  | "roadEvents"
+  | "exposure"
+  | "carriers"
+  | "reach"
   | "memories"
-  | "clearances";
+  | "bookings";
 
 // One map layer emission. The data part id IS the layer id, so rewriting a layer
 // updates the part in place (AI SDK reconciliation) — the whole "map builds
@@ -31,36 +32,25 @@ export type MapLayerData = {
 // One-shot UI commands the agent can issue (id = fresh UUID per command).
 export type UiCommand =
   | { action: "setLayer"; layer: LayerId; visible: boolean }
-  | { action: "focusAsset"; lon: number; lat: number; label: string }
+  | { action: "focusFacility"; lon: number; lat: number; label: string }
   | { action: "highlightExtreme"; which: "best" | "worst" };
 
-// The Interlock Race: lifecycle events from two genuinely concurrent grant
+// The Slot Race: lifecycle events from two genuinely concurrent booking
 // transactions, streamed under the stable part id "race" (grows in place).
 export type RaceData = {
   status: "running" | "done";
-  events: { at: string; crew: string; step: string; detail?: string }[];
+  events: { at: string; actor: string; step: string; detail?: string }[];
   outcome?: { winner: string; refused: string };
 };
 
-// A dispatch proposal awaiting HITL approval (one-shot id per proposal).
+// A reroute proposal awaiting HITL approval (one-shot id per proposal).
 export type ApprovalData = {
   proposalId: string;
-  crew: string;
-  clusterLabel: string;
-  outageCount: number;
-  driveMinutes: number | null;
+  carrier: string;
+  subject: string; // e.g. "pharmaceuticals → DC Markham"
+  detail: string; // the proposed action in one sentence
   citedMemories: { kind: string; text: string }[];
-};
-
-// Category momentum from OSM edit history (ohsome). Stable part id "trend".
-export type TrendData = {
-  city: string;
-  category: string;
-  months: { month: string; count: number }[];
-  first: number;
-  last: number;
-  pctChange: number;
-  verdict: "rising" | "flat" | "saturating";
+  citedEvents: { roadway: string; description: string }[];
 };
 
 export type RegenUIMessage = UIMessage<
@@ -68,7 +58,6 @@ export type RegenUIMessage = UIMessage<
   {
     map: MapLayerData;
     ui: UiCommand;
-    trend: TrendData;
     race: RaceData;
     approval: ApprovalData;
   }

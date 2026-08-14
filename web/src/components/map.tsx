@@ -9,8 +9,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Feature, FeatureCollection, Point, Polygon } from "geojson";
 import type { LayerId } from "../ai/types";
 
-// Keyless dark basemap — no API key and no self-hosted tile pipeline required.
-const STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+// Keyless light basemap — roads read clearly, which is the whole subject here.
+const STYLE = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -23,7 +23,7 @@ export type MapApi = {
 };
 
 // Reveal choreography: every animation advances on a real per-feature property
-// (idx = report order for outages, dist = rank for impact cells) — never a
+// (idx = feed order for road events, dist = rank for exposure cells) — never a
 // timer alone, so the reveal always depicts real structure in the data.
 function animateReveal(
   map: MLMap,
@@ -55,12 +55,13 @@ function animateReveal(
 
 // Sub-layers rendered from each logical source, in FIXED z-order (bottom→top).
 const SUBLAYERS: Record<string, string[]> = {
-  impact: ["impact", "impact-line"],
-  catchment: ["catchment-fill", "catchment"],
-  clearances: ["clearances-fill", "clearances"],
-  assets: ["assets-fill", "assets-line", "assets-point"],
+  exposure: ["exposure", "exposure-line"],
+  reach: ["reach-fill", "reach"],
+  facilities: ["facilities-point", "facilities-dc"],
+  roadEvents: ["roadEvents"],
+  bookings: ["bookings"],
   memories: ["memories"],
-  outages: ["outages"],
+  shipments: ["shipments"],
 };
 
 export default function MapView({
@@ -77,7 +78,7 @@ export default function MapView({
   const pendingRef = useRef(new globalThis.Map<LayerId, FeatureCollection>());
   // Latest geojson per layer — powers highlightExtreme lookups.
   const dataRef = useRef(new globalThis.Map<LayerId, FeatureCollection>());
-  const markersRef = useRef<Marker[]>([]); // crew depot markers (DOM)
+  const markersRef = useRef<Marker[]>([]); // carrier depot markers (DOM)
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -86,7 +87,7 @@ export default function MapView({
       container: containerRef.current,
       style: STYLE,
       center: [center.lon, center.lat],
-      zoom: 10.5,
+      zoom: 9.6,
       attributionControl: { compact: true },
     });
     mapRef.current = map;
@@ -98,86 +99,100 @@ export default function MapView({
     // addSource/addLayer. (map.on("load") waits for the first full tile render,
     // which stalls layer setup on slow/software GL.)
     map.once("style.load", () => {
-      const sources: LayerId[] = ["impact", "catchment", "clearances", "assets", "memories", "outages"];
+      const sources: LayerId[] = [
+        "exposure", "reach", "facilities", "roadEvents", "bookings", "memories", "shipments",
+      ];
       for (const s of sources) map.addSource(s, { type: "geojson", data: EMPTY });
       map.addSource("highlight", { type: "geojson", data: EMPTY });
 
       map.addLayer({
-        id: "impact",
-        source: "impact",
+        id: "exposure",
+        source: "exposure",
         type: "fill",
         paint: {
-          "fill-opacity": 0.75,
+          "fill-opacity": 0.6,
           "fill-color": [
-            "interpolate", ["linear"], ["coalesce", ["get", "outages"], 0],
-            0, "rgba(30,41,59,0)",
-            1, "rgba(154,52,18,0.35)",
-            4, "rgba(234,88,12,0.55)",
-            8, "rgba(254,215,170,0.75)",
+            "interpolate", ["linear"], ["coalesce", ["get", "shipments"], 0],
+            0, "rgba(255,255,255,0)",
+            1, "rgba(244,63,94,0.25)",
+            2, "rgba(225,29,72,0.42)",
+            4, "rgba(190,18,60,0.6)",
           ],
         },
       });
       map.addLayer({
-        id: "impact-line",
-        source: "impact",
+        id: "exposure-line",
+        source: "exposure",
         type: "line",
-        paint: { "line-color": "rgba(251,146,60,0.35)", "line-width": 0.5 },
+        paint: { "line-color": "rgba(190,18,60,0.4)", "line-width": 0.6 },
       });
       map.addLayer({
-        id: "catchment-fill",
-        source: "catchment",
+        id: "reach-fill",
+        source: "reach",
         type: "fill",
-        paint: { "fill-color": "rgba(214,251,255,0.07)" },
+        paint: { "fill-color": "rgba(13,148,136,0.08)" },
       });
       map.addLayer({
-        id: "catchment",
-        source: "catchment",
+        id: "reach",
+        source: "reach",
         type: "line",
-        paint: { "line-color": "#d6fbff", "line-width": 1.5, "line-opacity": 0.85 },
+        paint: { "line-color": "#0d9488", "line-width": 1.6, "line-opacity": 0.8 },
       });
       map.addLayer({
-        id: "clearances-fill",
-        source: "clearances",
-        type: "fill",
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": "rgba(250,204,21,0.18)" },
-      });
-      map.addLayer({
-        id: "clearances",
-        source: "clearances",
-        type: "line",
-        paint: {
-          "line-color": "#facc15",
-          "line-width": 2.5,
-          "line-dasharray": [2, 1.5],
-        },
-      });
-      map.addLayer({
-        id: "assets-fill",
-        source: "assets",
-        type: "fill",
-        filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": "rgba(103,232,249,0.12)" },
-      });
-      map.addLayer({
-        id: "assets-line",
-        source: "assets",
-        type: "line",
-        paint: {
-          "line-color": [
-            "case", ["==", ["geometry-type"], "Polygon"], "rgba(103,232,249,0.6)", "rgba(94,234,212,0.35)",
-          ],
-          "line-width": ["case", ["==", ["geometry-type"], "Polygon"], 1.2, 1],
-        },
-      });
-      map.addLayer({
-        id: "assets-point",
-        source: "assets",
+        id: "facilities-point",
+        source: "facilities",
         type: "circle",
-        filter: ["==", ["geometry-type"], "Point"],
+        filter: ["!", ["get", "demo"]],
         paint: {
-          "circle-radius": 2,
-          "circle-color": "rgba(94,234,212,0.55)",
+          "circle-radius": 2.4,
+          "circle-color": "rgba(71,85,105,0.55)",
+        },
+      });
+      map.addLayer({
+        id: "facilities-dc",
+        source: "facilities",
+        type: "circle",
+        filter: ["get", "demo"],
+        paint: {
+          "circle-radius": 8,
+          "circle-color": "#4f46e5",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2,
+        },
+      });
+      map.addLayer({
+        id: "roadEvents",
+        source: "roadEvents",
+        type: "circle",
+        paint: {
+          "circle-radius": [
+            "case",
+            ["get", "closure"], 5.5,
+            ["==", ["get", "kind"], "roadwork"], 4,
+            3.4,
+          ],
+          "circle-color": [
+            "case",
+            ["get", "closure"], "#dc2626",
+            ["==", ["get", "kind"], "roadwork"], "#f59e0b",
+            ["==", ["get", "kind"], "truck_rest_area"], "#0d9488",
+            ["==", ["get", "kind"], "inspection_station"], "#7c3aed",
+            "#94a3b8",
+          ],
+          "circle-opacity": 0.85,
+          "circle-stroke-color": "rgba(255,255,255,0.9)",
+          "circle-stroke-width": 1,
+        },
+      });
+      map.addLayer({
+        id: "bookings",
+        source: "bookings",
+        type: "circle",
+        paint: {
+          "circle-radius": 13,
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-stroke-color": "#ca8a04",
+          "circle-stroke-width": 2.5,
         },
       });
       map.addLayer({
@@ -187,36 +202,36 @@ export default function MapView({
         paint: {
           "circle-radius": 9,
           "circle-color": "rgba(0,0,0,0)",
-          "circle-stroke-color": "#fbbf24",
+          "circle-stroke-color": "#b45309",
           "circle-stroke-width": 2,
         },
       });
       map.addLayer({
-        id: "outages",
-        source: "outages",
+        id: "shipments",
+        source: "shipments",
         type: "circle",
         paint: {
-          "circle-radius": [
-            "case", ["==", ["get", "status"], "dispatched"], 4, 5.5,
-          ],
+          "circle-radius": ["case", ["==", ["get", "status"], "rerouted"], 5, 5.5],
           "circle-color": [
-            "case", ["==", ["get", "status"], "dispatched"], "#a3e635", "#f87171",
+            "case",
+            ["==", ["get", "status"], "rerouted"], "#16a34a",
+            "#2563eb",
           ],
-          "circle-opacity": 0.9,
-          "circle-stroke-color": "rgba(254,226,226,0.7)",
-          "circle-stroke-width": 1,
+          "circle-opacity": 0.95,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.5,
         },
       });
       map.addLayer({
         id: "highlight",
         source: "highlight",
         type: "line",
-        paint: { "line-color": "#fda4af", "line-width": 2.5 },
+        paint: { "line-color": "#be123c", "line-width": 2.5 },
       });
 
       // Hover provenance popups.
-      const popup = new Popup({ closeButton: false, closeOnClick: false, maxWidth: "240px" });
-      map.on("mousemove", "impact", (e) => {
+      const popup = new Popup({ closeButton: false, closeOnClick: false, maxWidth: "260px" });
+      map.on("mousemove", "exposure", (e) => {
         const p = e.features?.[0]?.properties as Record<string, unknown> | undefined;
         if (!p) return;
         popup
@@ -224,13 +239,13 @@ export default function MapView({
           .setHTML(
             `<div class="regen-popup">` +
               (p.locality ? `<strong>${p.locality}</strong><br/>` : "") +
-              `${p.outages} outage${Number(p.outages) === 1 ? "" : "s"}` +
-              (p.residents != null ? ` · ~${p.residents} residents` : "") +
+              `${p.shipments} at-risk shipment${Number(p.shipments) === 1 ? "" : "s"}` +
+              (p.totalValueCad != null ? ` · ~$${Number(p.totalValueCad).toLocaleString()}` : "") +
               `</div>`,
           )
           .addTo(map);
       });
-      map.on("mouseleave", "impact", () => popup.remove());
+      map.on("mouseleave", "exposure", () => popup.remove());
       map.on("mousemove", "memories", (e) => {
         const p = e.features?.[0]?.properties as Record<string, unknown> | undefined;
         if (!p) return;
@@ -240,24 +255,52 @@ export default function MapView({
           .addTo(map);
       });
       map.on("mouseleave", "memories", () => popup.remove());
-      map.on("mousemove", "clearances", (e) => {
+      map.on("mousemove", "roadEvents", (e) => {
         const p = e.features?.[0]?.properties as Record<string, unknown> | undefined;
         if (!p) return;
         popup
           .setLngLat(e.lngLat)
           .setHTML(
-            `<div class="regen-popup"><strong>Clearance · ${p.crew}</strong><br/>${p.name ?? ""} until ${String(p.endsAt).slice(0, 16)}</div>`,
+            `<div class="regen-popup"><strong>${p.roadway ?? p.kind}</strong> ${p.direction ?? ""}<br/>` +
+              `${String(p.description ?? "").slice(0, 140)}<br/>` +
+              `<em>Ontario 511 · fetched ${String(p.fetchedAt).slice(0, 16)}</em></div>`,
           )
           .addTo(map);
       });
-      map.on("mouseleave", "clearances", () => popup.remove());
+      map.on("mouseleave", "roadEvents", () => popup.remove());
+      map.on("mousemove", "bookings", (e) => {
+        const p = e.features?.[0]?.properties as Record<string, unknown> | undefined;
+        if (!p) return;
+        popup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div class="regen-popup"><strong>${p.dock} · ${p.carrier}</strong><br/>${p.facility ?? ""} until ${String(p.windowEnd).slice(0, 16)}</div>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "bookings", () => popup.remove());
+      map.on("mousemove", "shipments", (e) => {
+        const p = e.features?.[0]?.properties as Record<string, unknown> | undefined;
+        if (!p) return;
+        popup
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<div class="regen-popup"><strong>${p.carrier ?? "shipment"}</strong> · ${p.status}<br/>` +
+              `${p.commodity ?? ""}${p.valueCad != null ? ` · ~$${Number(p.valueCad).toLocaleString()}` : ""}` +
+              (p.dest ? `<br/>→ ${p.dest}` : "") +
+              (p.note ? `<br/><em>${p.note}</em>` : "") +
+              `</div>`,
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "shipments", () => popup.remove());
 
       readyRef.current = true;
       for (const [layer, data] of pendingRef.current) paintNow(layer, data);
       pendingRef.current.clear();
     });
 
-    function paintCrews(fc: FeatureCollection) {
+    function paintCarriers(fc: FeatureCollection) {
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
       fc.features.forEach((f) => {
@@ -265,8 +308,8 @@ export default function MapView({
         const p = (pt.properties ?? {}) as { name?: string };
         const el = document.createElement("div");
         el.className = "crew-marker";
-        el.textContent = (p.name ?? "?").replace(/[^0-9]/g, "").slice(0, 2) || "C";
-        el.title = p.name ?? "crew";
+        el.textContent = (p.name ?? "?").slice(0, 1).toUpperCase();
+        el.title = p.name ?? "carrier";
         const marker = new Marker({ element: el, anchor: "center" })
           .setLngLat(pt.geometry.coordinates as [number, number])
           .setPopup(new Popup({ offset: 12 }).setHTML(`<div class="regen-popup"><strong>${p.name}</strong><br/>depot</div>`))
@@ -277,16 +320,18 @@ export default function MapView({
 
     function paintNow(layer: LayerId, geojson: FeatureCollection) {
       dataRef.current.set(layer, geojson);
-      if (layer === "crews") {
-        paintCrews(geojson);
+      if (layer === "carriers") {
+        paintCarriers(geojson);
         return;
       }
       (map.getSource(layer) as GeoJSONSource | undefined)?.setData(geojson);
       const n = geojson.features.length;
-      if (layer === "outages" && n > 0) {
-        animateReveal(map, "outages", "circle-opacity", "idx", n, 0.9, 720);
-      } else if (layer === "impact" && n > 0) {
-        animateReveal(map, "impact", "fill-opacity", "dist", n, 0.75, 600);
+      if (layer === "roadEvents" && n > 0) {
+        animateReveal(map, "roadEvents", "circle-opacity", "idx", n, 0.85, 900);
+      } else if (layer === "shipments" && n > 0) {
+        animateReveal(map, "shipments", "circle-opacity", "idx", n, 0.95, 700);
+      } else if (layer === "exposure" && n > 0) {
+        animateReveal(map, "exposure", "fill-opacity", "dist", n, 0.6, 600);
       }
     }
 
@@ -312,7 +357,7 @@ export default function MapView({
         );
       },
       setVisible(layer, visible) {
-        if (layer === "crews") {
+        if (layer === "carriers") {
           for (const m of markersRef.current)
             m.getElement().style.display = visible ? "" : "none";
           return;
@@ -322,21 +367,21 @@ export default function MapView({
             map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
       },
       focusPoint(lon, lat, label) {
-        map.flyTo({ center: [lon, lat], zoom: 14, duration: 900 });
+        map.flyTo({ center: [lon, lat], zoom: 13.5, duration: 900 });
         new Popup({ offset: 10, maxWidth: "220px" })
           .setLngLat([lon, lat])
           .setHTML(`<div class="regen-popup"><strong>${label}</strong></div>`)
           .addTo(map);
       },
       highlightExtreme(which) {
-        const fc = dataRef.current.get("impact");
+        const fc = dataRef.current.get("exposure");
         if (!fc || fc.features.length === 0) return;
         // The client already holds the scored surface, so this is a lookup over
         // what the map has — no new query, no model turn, no round trip.
         let extreme = fc.features[0] as Feature<Polygon>;
         for (const f of fc.features) {
-          const g = (f.properties?.outages ?? 0) as number;
-          const e = (extreme.properties?.outages ?? 0) as number;
+          const g = (f.properties?.shipments ?? 0) as number;
+          const e = (extreme.properties?.shipments ?? 0) as number;
           if (which === "worst" ? g > e : g < e) extreme = f as Feature<Polygon>;
         }
         (map.getSource("highlight") as GeoJSONSource | undefined)?.setData({
@@ -345,7 +390,7 @@ export default function MapView({
         });
         const ring = extreme.geometry.coordinates[0];
         const [lon, lat] = ring[0];
-        map.flyTo({ center: [lon, lat], zoom: 12.5, duration: 900 });
+        map.flyTo({ center: [lon, lat], zoom: 12, duration: 900 });
         setTimeout(() => {
           (map.getSource("highlight") as GeoJSONSource | undefined)?.setData(EMPTY);
         }, 6000);

@@ -11,7 +11,7 @@ export async function walkIsochrone(
   lon: number,
   lat: number,
   minutes: number,
-  costing: "pedestrian" | "auto" = "pedestrian",
+  costing: "pedestrian" | "auto" | "truck" = "pedestrian",
 ): Promise<Feature<Polygon> | null> {
   try {
     const res = await fetch(`${VALHALLA_URL}/isochrone`, {

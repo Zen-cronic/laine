@@ -14,10 +14,10 @@ export default function Home() {
       <Rail />
       <aside className="absolute right-4 top-4 bottom-4 flex w-96 flex-col rounded-xl border border-zinc-800 bg-zinc-950/85 p-4 backdrop-blur">
         <h1 className="mb-1 text-sm font-semibold tracking-wide text-zinc-300">
-          grid memory <span className="font-normal text-zinc-500">· CockroachDB</span>
+          lane memory <span className="font-normal text-zinc-500">· CockroachDB</span>
         </h1>
         <p className="mb-2 text-[11px] text-zinc-500">
-          Simulated storm exercise over real Toronto &amp; Portland grid data.
+          Simulated fleet exercise over real GTA facilities and live Ontario 511 road events.
         </p>
         <Chat mapApi={mapApi} />
       </aside>

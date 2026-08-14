@@ -9,10 +9,10 @@ import type { MapApi } from "./map";
 
 function getSessionId() {
   if (typeof window === "undefined") return "";
-  let id = localStorage.getItem("regen-session");
+  let id = localStorage.getItem("lane-session");
   if (!id) {
     id = crypto.randomUUID();
-    localStorage.setItem("regen-session", id);
+    localStorage.setItem("lane-session", id);
   }
   return id;
 }
@@ -61,7 +61,7 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
         appliedUi.current.add(part.id);
         const cmd = part.data;
         if (cmd.action === "setLayer") mapApi.current?.setVisible(cmd.layer, cmd.visible);
-        else if (cmd.action === "focusAsset") mapApi.current?.focusPoint(cmd.lon, cmd.lat, cmd.label);
+        else if (cmd.action === "focusFacility") mapApi.current?.focusPoint(cmd.lon, cmd.lat, cmd.label);
         else if (cmd.action === "highlightExtreme") mapApi.current?.highlightExtreme(cmd.which);
       }
   }, [messages, mapApi]);
@@ -114,17 +114,18 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
                 );
               if (part.type === "data-race") {
                 const r = part.data;
+                const actors = [...new Set(r.events.map((e) => e.actor))];
                 return (
                   <div key={i} className="my-2 rounded-md border border-zinc-700 bg-zinc-900/80 p-2 text-xs">
                     <div className="mb-1 font-mono text-[10px] uppercase tracking-wide text-zinc-400">
-                      Interlock race · SERIALIZABLE {r.status === "running" ? "· running…" : ""}
+                      Slot race · SERIALIZABLE {r.status === "running" ? "· running…" : ""}
                     </div>
-                    {(["Crew 7 (North)", "Crew 12 (South)"] as const).map((crew) => (
-                      <div key={crew} className="mb-1">
-                        <span className="font-mono text-[10px] text-zinc-500">{crew}</span>
+                    {actors.map((actor) => (
+                      <div key={actor} className="mb-1">
+                        <span className="font-mono text-[10px] text-zinc-500">{actor}</span>
                         <div className="flex flex-wrap gap-1">
                           {r.events
-                            .filter((e) => e.crew === crew)
+                            .filter((e) => e.actor === actor)
                             .map((e, j) => (
                               <span
                                 key={j}
@@ -147,7 +148,7 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
                     ))}
                     {r.outcome && (
                       <div className="mt-1 text-zinc-300">
-                        <span className="text-emerald-400">{r.outcome.winner}</span> holds the clearance ·{" "}
+                        <span className="text-emerald-400">{r.outcome.winner}</span> holds the dock window ·{" "}
                         <span className="text-amber-400">{r.outcome.refused}</span> refused by the database
                       </div>
                     )}
@@ -157,14 +158,24 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
               if (part.type === "data-approval") {
                 const a = part.data;
                 return (
-                  <div key={i} className="my-2 rounded-md border border-cyan-800 bg-cyan-950/40 p-2 text-xs">
-                    <div className="mb-1 font-mono text-[10px] uppercase tracking-wide text-cyan-400">
-                      Dispatch proposal — needs your approval
+                  <div key={i} className="my-2 rounded-md border border-indigo-800 bg-indigo-950/40 p-2 text-xs">
+                    <div className="mb-1 font-mono text-[10px] uppercase tracking-wide text-indigo-400">
+                      Reroute proposal — needs your approval
                     </div>
                     <div className="text-zinc-200">
-                      {a.crew} → <strong>{a.clusterLabel}</strong> · {a.outageCount} open outages
-                      {a.driveMinutes ? ` · ~${a.driveMinutes} min drive` : ""}
+                      {a.carrier} · <strong>{a.subject}</strong>
                     </div>
+                    <div className="mt-0.5 text-zinc-400">{a.detail}</div>
+                    {a.citedEvents.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-zinc-400">
+                        {a.citedEvents.map((ev, j) => (
+                          <li key={j}>
+                            <span className="text-red-400">[live · {ev.roadway}]</span>{" "}
+                            {ev.description.slice(0, 110)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {a.citedMemories.length > 0 && (
                       <ul className="mt-1 space-y-0.5 text-zinc-400">
                         {a.citedMemories.map((m, j) => (
@@ -175,30 +186,18 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
                       </ul>
                     )}
                     <button
-                      className="mt-2 rounded bg-cyan-700 px-3 py-1 text-xs font-medium text-white hover:bg-cyan-600"
+                      className="mt-2 rounded bg-indigo-700 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-600"
                       onClick={() =>
                         sendMessage({
-                          text: `Approved — dispatch ${a.crew} to ${a.clusterLabel}.`,
+                          text: `Approved — reroute ${a.carrier} (${a.subject}).`,
                         })
                       }
                     >
-                      Approve dispatch
+                      Approve reroute
                     </button>
                   </div>
                 );
               }
-              if (part.type === "data-trend")
-                return (
-                  <span
-                    key={i}
-                    className="mr-1 inline-block rounded bg-indigo-950 px-2 py-0.5 text-xs text-indigo-300"
-                  >
-                    {part.data.verdict === "rising" ? "▲" : part.data.verdict === "saturating" ? "◆" : "▬"}{" "}
-                    {part.data.category.replace(/_/g, " ")} {part.data.first}→{part.data.last} (
-                    {part.data.pctChange > 0 ? "+" : ""}
-                    {part.data.pctChange}%) {part.data.verdict}
-                  </span>
-                );
               if (part.type.startsWith("tool-")) {
                 const t = part as { type: string; state?: string };
                 const done = t.state === "output-available";
@@ -238,7 +237,7 @@ export default function Chat({ mapApi }: { mapApi: React.MutableRefObject<MapApi
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Storm just hit Toronto — what do we know?"
+          placeholder="Closure on the 401 — what's exposed?"
           className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-cyan-600"
         />
         <button
