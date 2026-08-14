@@ -28,8 +28,16 @@ const { rows: sess } = await db.query<{ id: string }>(
 const sessionId = sess[0].id;
 
 // Two SQL identities: each racing carrier agent is its own database principal.
-await db.query("CREATE USER IF NOT EXISTS carrier_a");
-await db.query("CREATE USER IF NOT EXISTS carrier_b");
+// Locally (insecure mode) passwordless; on Cloud pass CARRIER_A_PASSWORD /
+// CARRIER_B_PASSWORD and the users are created with those credentials.
+for (const user of ["carrier_a", "carrier_b"] as const) {
+  const pw = process.env[`${user.toUpperCase()}_PASSWORD`];
+  if (pw) {
+    await db.query(`CREATE USER IF NOT EXISTS ${user} WITH PASSWORD '${pw.replace(/'/g, "''")}'`);
+  } else {
+    await db.query(`CREATE USER IF NOT EXISTS ${user}`);
+  }
+}
 // Least privilege, and nothing more: probe + insert bookings (SELECT also
 // covers RETURNING and the FK check), append-only decisions, FK read on docks.
 await db.query("GRANT SELECT, INSERT ON TABLE dock_bookings TO carrier_a, carrier_b");
