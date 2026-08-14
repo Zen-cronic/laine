@@ -1,0 +1,16 @@
+# Local agent/editor configuration — not part of the project
+.claude/
+.codex/
+
+node_modules/
+.next/
+
+# Extracts and OSM/routing tiles: large, reproducible from db/DATA_SOURCES.md
+scripts/data/
+infra/valhalla/custom_files/
+
+# Secrets
+web/.env.local
+.env
+
+*.log

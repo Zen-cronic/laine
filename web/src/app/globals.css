@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Crew depot markers */
+.crew-marker {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #34d399;
+  color: #022c22;
+  border: 2px solid #d1fae5;
+  font: 700 12px/20px var(--font-mono, monospace);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.5);
+}
+
+/* Pick markers */
+.pick-marker {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: #f0abfc;
+  color: #4a044e;
+  border: 2px solid #fdf4ff;
+  font: 700 13px/22px var(--font-mono, monospace);
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(240, 171, 252, 0.55);
+  animation: pick-drop 480ms cubic-bezier(0.2, 0.9, 0.3, 1.3) backwards;
+}
+.pick-marker[data-rank="1"] {
+  animation:
+    pick-drop 480ms cubic-bezier(0.2, 0.9, 0.3, 1.3) backwards,
+    pick-pulse 2.2s ease-in-out 700ms infinite;
+}
+@keyframes pick-drop {
+  from {
+    transform: translateY(-18px) scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes pick-pulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(240, 171, 252, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(240, 171, 252, 0.95);
+  }
+}
+
+/* Map popups */
+.maplibregl-popup-content {
+  background: rgba(24, 24, 27, 0.95);
+  color: #e4e4e7;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: rgba(24, 24, 27, 0.95);
+}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: rgba(24, 24, 27, 0.95);
+}
+.regen-popup strong {
+  color: #f0abfc;
+}

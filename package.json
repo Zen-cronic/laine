@@ -1,0 +1,15 @@
+{
+  "name": "lanememory-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "extract:places": "./scripts/10_extract_places.sh",
+    "extract:population": "./scripts/11_extract_population.sh",
+    "enrich": "node scripts/20_enrich.mjs",
+    "load": "node scripts/30_load.mjs"
+  },
+  "dependencies": {
+    "h3-js": "^4.2.1",
+    "pg": "^8.16.3"
+  }
+}

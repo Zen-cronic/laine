@@ -1,0 +1,18 @@
+services:
+  crdb:
+    image: cockroachdb/cockroach:latest
+    container_name: regen-crdb
+    command: start-single-node --insecure
+    ports:
+      - "26257:26257"
+      - "8081:8080" # admin UI (8080 host port is commonly taken)
+    volumes:
+      - crdb-data:/cockroach/cockroach-data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health?ready=1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  crdb-data:
