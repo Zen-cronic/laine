@@ -103,10 +103,20 @@ for (const e of log) console.log(`  [${e.carrier}] ${e.step}${e.detail ? " — "
 const winners = race.filter((r) => r.booked).length;
 const sawRetry = log.some((e) => e.step === "retry-40001");
 const refusal = race.find((r) => !r.booked);
-console.log(`\nexactly one committed:  ${winners === 1 ? "PASS" : `FAIL (${winners})`}`);
-console.log(`loser hit real 40001:   ${sawRetry ? "PASS" : "FAIL"}`);
-console.log(
-  `refusal names winner:   ${refusal && !refusal.booked && refusal.conflictingCarrier ? `PASS (${refusal.conflictingCarrier})` : "FAIL"}`,
+// A script that prints FAIL and exits 0 is not a proof. Every assertion below
+// routes through this counter, and the process exit code reflects it.
+let failed = 0;
+const assert = (label: string, ok: boolean, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? " — " + detail : ""}`);
+  if (!ok) failed++;
+};
+
+assert("exactly one committed", winners === 1, `winners=${winners}`);
+assert("loser hit real 40001", sawRetry);
+assert(
+  "refusal names winner",
+  Boolean(refusal && !refusal.booked && refusal.conflictingCarrier),
+  refusal && !refusal.booked ? String(refusal.conflictingCarrier) : "",
 );
 
 // Atomicity: no booking without its sealed decision (and counts must match).
@@ -119,8 +129,10 @@ const { rows: seal } = await db.query(
   [dockId],
 );
 const s = seal[0] as { booking_no_decision: string; bookings: string; decisions: string };
-console.log(
-  `atomic seal (0 orphans): ${Number(s.booking_no_decision) === 0 && s.bookings === s.decisions ? "PASS" : "FAIL"} ${JSON.stringify(s)}`,
+assert(
+  "atomic seal (0 orphans)",
+  Number(s.booking_no_decision) === 0 && s.bookings === s.decisions,
+  JSON.stringify(s),
 );
 
 // Second wave: a sequential request overlapping the WINNER's committed window
@@ -131,8 +143,10 @@ const followUp = await bookDock({
   sessionId,
   decision: { summary: "test booking C", evidence: { test: true } },
 });
-console.log(
-  `sequential clean refusal: ${!followUp.booked && followUp.conflictingCarrier ? `PASS (held by ${followUp.conflictingCarrier})` : "FAIL"}`,
+assert(
+  "sequential clean refusal",
+  Boolean(!followUp.booked && followUp.conflictingCarrier),
+  !followUp.booked ? `held by ${followUp.conflictingCarrier}` : "",
 );
 
 // cleanup — by city, so leftovers from any earlier aborted run go too
@@ -145,3 +159,6 @@ await db.query(`DELETE FROM docks WHERE facility_id IN (SELECT id FROM facilitie
 await db.query("DELETE FROM facilities WHERE city = 'testville'");
 await db.query("DELETE FROM sessions WHERE city = 'testville'");
 await db.end();
+
+console.log(failed === 0 ? "\nall interlock checks passed" : `\n${failed} CHECK(S) FAILED`);
+process.exit(failed === 0 ? 0 : 1);

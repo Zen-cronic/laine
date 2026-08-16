@@ -3,7 +3,7 @@
 import { ensureSession, recallMemories, writeMemory, memoriesGeoJSON } from "../src/server/memory";
 import { db } from "../src/server/db";
 
-const session = await ensureSession(undefined, "berlin");
+const session = await ensureSession(undefined, { city: "berlin" });
 console.log("session:", session);
 
 // Kreuzberg-ish and Pankow-ish points, plus one non-spatial preference.

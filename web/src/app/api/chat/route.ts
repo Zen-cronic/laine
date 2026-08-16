@@ -14,11 +14,15 @@ import { buildTools, SYSTEM_PROMPT } from "../../../server/tools";
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
-  const { messages, sessionId: requestedSession } = (await req.json()) as {
+  const { messages, sessionId: requestedSession, operator } = (await req.json()) as {
     messages: RegenUIMessage[];
     sessionId?: string;
+    operator?: string;
   };
-  const sessionId = await ensureSession(requestedSession);
+  // The operator is the human this session belongs to. Personal memory is scoped
+  // to them; institutional memory is shared across every operator.
+  const who = typeof operator === "string" && operator.trim() ? operator.trim().slice(0, 60) : "Dispatcher A";
+  const sessionId = await ensureSession(requestedSession, { operator: who });
 
   const stream = createUIMessageStream<RegenUIMessage>({
     originalMessages: messages,
@@ -39,7 +43,7 @@ export async function POST(req: Request) {
         writer.write({ type: "text-end", id });
         return;
       }
-      const tools = buildTools(writer, { sessionId });
+      const tools = buildTools(writer, { sessionId, operator: who });
       const result = streamText({
         model: anthropic("claude-sonnet-5"),
         system: SYSTEM_PROMPT,

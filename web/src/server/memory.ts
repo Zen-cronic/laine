@@ -1,5 +1,6 @@
 import { latLngToCell } from "h3-js";
 import type { FeatureCollection } from "geojson";
+import type { PoolClient } from "pg";
 import type { RegenUIMessage } from "../ai/types";
 import { db } from "./db";
 import { embed, EMBEDDING_DIM, toVectorLiteral } from "./embeddings";
@@ -10,19 +11,28 @@ import { embed, EMBEDDING_DIM, toVectorLiteral } from "./embeddings";
 // vector ordering" is the mechanism (shape verified in scripts/00_spike.sql
 // probe 2e: hinted vector top-k over-fetch inside, spatial post-filter outside).
 
-export async function ensureSession(id: string | undefined, city?: string) {
+export async function ensureSession(
+  id: string | undefined,
+  opts: { city?: string; operator?: string } = {},
+) {
+  const { city, operator } = opts;
   if (id) {
     const { rows } = await db.query("SELECT id FROM sessions WHERE id = $1", [id]);
-    if (rows.length > 0) return id;
+    if (rows.length > 0) {
+      // Keep the operator current: the same browser session can be handed to a
+      // different dispatcher, and personal memory must follow the person.
+      if (operator) await db.query("UPDATE sessions SET operator = $2 WHERE id = $1", [id, operator]);
+      return id;
+    }
     await db.query(
-      "INSERT INTO sessions (id, city) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
-      [id, city ?? null],
+      "INSERT INTO sessions (id, city, operator) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING",
+      [id, city ?? null, operator ?? null],
     );
     return id;
   }
   const { rows } = await db.query<{ id: string }>(
-    "INSERT INTO sessions (city) VALUES ($1) RETURNING id",
-    [city ?? null],
+    "INSERT INTO sessions (city, operator) VALUES ($1, $2) RETURNING id",
+    [city ?? null, operator ?? null],
   );
   return rows[0].id;
 }
@@ -63,28 +73,65 @@ export type MemoryRow = {
   lon: number | null;
   lat: number | null;
   dist?: number;
+  session_id?: string;
+  operator?: string | null;
+  promoted_by?: string | null;
 };
 
 export async function writeMemory(
   sessionId: string,
-  m: { kind: string; text: string; lon?: number; lat?: number },
+  m: { kind: string; text: string; lon?: number; lat?: number; operator?: string },
 ): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const vec = await embed(m.text);
   if (!vec) return { ok: false, reason: "embedding service unavailable (Ollama down?)" };
   const spatial = Number.isFinite(m.lon) && Number.isFinite(m.lat);
+  const geoCols = spatial ? "$5::GEOGRAPHY, $6" : "NULL, NULL";
+  const opParam = spatial ? "$7" : "$5";
   const { rows } = await db.query<{ id: string }>(
-    `INSERT INTO memories (session_id, kind, text, embedding, geog, h3_8)
-     VALUES ($1, $2, $3, $4::VECTOR(${EMBEDDING_DIM}), ${spatial ? "$5::GEOGRAPHY, $6" : "NULL, NULL"})
+    `INSERT INTO memories (session_id, kind, text, embedding, geog, h3_8, operator, observed_at)
+     VALUES ($1, $2, $3, $4::VECTOR(${EMBEDDING_DIM}), ${geoCols}, ${opParam}, now())
      RETURNING id`,
     spatial
       ? [
           sessionId, m.kind, m.text, toVectorLiteral(vec),
           `SRID=4326;POINT(${m.lon} ${m.lat})`,
           BigInt("0x" + latLngToCell(m.lat!, m.lon!, 8)).toString(),
+          m.operator ?? null,
         ]
-      : [sessionId, m.kind, m.text, toVectorLiteral(vec)],
+      : [sessionId, m.kind, m.text, toVectorLiteral(vec), m.operator ?? null],
   );
   return { ok: true, id: rows[0].id };
+}
+
+// Promote personal memories into institutional memory. MUST be called with the
+// approving decision's client, inside that decision's transaction: a memory that
+// became institutional on the strength of a decision that then rolled back would
+// be knowledge the organization never actually agreed to.
+//
+// Copies into the org session rather than flipping a scope column — see
+// db/migrations/0007_promotion.sql for why the vector index forces this.
+export async function promoteMemories(
+  client: PoolClient,
+  opts: { memoryIds: string[]; orgSessionId: string; decisionId: string; operator?: string | null },
+): Promise<{ id: string; text: string }[]> {
+  if (opts.memoryIds.length === 0) return [];
+  const { rows } = await client.query<{ id: string; text: string }>(
+    `INSERT INTO memories (session_id, kind, text, embedding, geog, h3_8, facility_id,
+                           operator, observed_at, source_id, promoted_by, confidence)
+     SELECT $1, m.kind, m.text, m.embedding, m.geog, m.h3_8, m.facility_id,
+            coalesce(m.operator, $4), coalesce(m.observed_at, m.created_at),
+            m.id, $3, 0.75
+     FROM memories m
+     WHERE m.id = ANY($2::UUID[])
+       AND m.session_id <> $1              -- already institutional
+       AND m.source_id IS NULL             -- never promote a promotion
+       AND NOT EXISTS (                    -- and never promote the same row twice
+         SELECT 1 FROM memories p WHERE p.source_id = m.id
+       )
+     RETURNING id, text`,
+    [opts.orgSessionId, opts.memoryIds, opts.decisionId, opts.operator ?? null],
+  );
+  return rows;
 }
 
 export async function recallMemories(
@@ -103,7 +150,7 @@ export async function recallMemories(
   if (!vec) {
     // Degraded mode: most recent memories, still spatially bounded if asked.
     const { rows } = await db.query<MemoryRow>(
-      `SELECT id, kind, text, h3_8, created_at,
+      `SELECT id, kind, text, h3_8, created_at, session_id, operator, promoted_by,
               ST_X(geog::GEOMETRY) AS lon, ST_Y(geog::GEOMETRY) AS lat
        FROM memories WHERE session_id = ANY($1::UUID[])
        ${spatial ? "AND (geog IS NULL OR ST_DWithin(geog, $3::GEOGRAPHY, $4))" : ""}
@@ -122,10 +169,10 @@ export async function recallMemories(
   const lit = toVectorLiteral(vec);
   const idList = ids.map((s) => `'${s.replace(/[^0-9a-f-]/gi, "")}'`).join(",");
   const { rows } = await db.query<MemoryRow>(
-    `SELECT id, kind, text, h3_8, created_at, dist,
+    `SELECT id, kind, text, h3_8, created_at, dist, session_id, operator, promoted_by,
             ST_X(geog::GEOMETRY) AS lon, ST_Y(geog::GEOMETRY) AS lat
      FROM (
-       SELECT id, kind, text, h3_8, created_at, geog,
+       SELECT id, kind, text, h3_8, created_at, geog, session_id, operator, promoted_by,
               embedding <=> '${lit}'::VECTOR(${EMBEDDING_DIM}) AS dist
        FROM memories@memories_vec
        WHERE session_id IN (${idList})

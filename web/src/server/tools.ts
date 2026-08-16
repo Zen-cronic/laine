@@ -19,7 +19,7 @@ import {
   roadEventsGeoJSON,
   shipmentsGeoJSON,
 } from "./lanes";
-import { memoriesGeoJSON, recallMemories, writeMemory } from "./memory";
+import { memoriesGeoJSON, promoteMemories, recallMemories, writeMemory } from "./memory";
 import { screenInboundText } from "./screen";
 
 const cityParam = z.enum(LANE_CITIES).describe("Which city's network");
@@ -58,7 +58,7 @@ function recallSessions(city: string, sessionId: string) {
   return [sessionId, ORG_SESSION[city]];
 }
 
-export function buildTools(writer: Writer, ctx: { sessionId: string }) {
+export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: string }) {
   async function emitMemories(city: string) {
     const { geojson, count } = await memoriesGeoJSON(recallSessions(city, ctx.sessionId));
     await emitLayer(writer, {
@@ -114,7 +114,14 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
         return {
           mode,
           near: loc?.name,
-          memories: memories.map((m) => ({ kind: m.kind, text: m.text })),
+          memories: memories.map((m) => ({
+            kind: m.kind,
+            text: m.text,
+            // Institutional memories were promoted by an approved decision and
+            // carry who taught them; cite that when you use one.
+            scope: m.session_id === ORG_SESSION[city] ? "institutional" : "personal",
+            ...(m.promoted_by && m.operator ? { taughtBy: m.operator } : {}),
+          })),
         };
       },
     }),
@@ -130,18 +137,27 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
       }),
       execute: async ({ city, kind, text, atFacility }) => {
         const loc = atFacility ? await resolveFacility(city, atFacility) : undefined;
+        // Written to THIS operator's session only. It is personal knowledge and
+        // invisible to the rest of the organization until a human approves a
+        // decision that cites it — see promoteMemories.
         const res = await writeMemory(ctx.sessionId, {
           kind,
           text,
           lon: loc?.lon,
           lat: loc?.lat,
+          operator: ctx.operator,
         });
         if (!res.ok) return { remembered: false, reason: res.reason };
         if (loc) {
           await db.query("UPDATE memories SET facility_id = $1 WHERE id = $2", [loc.id, res.id]);
-          await emitMemories(city);
         }
-        return { remembered: true, at: loc?.name ?? null };
+        await emitMemories(city);
+        return {
+          remembered: true,
+          at: loc?.name ?? null,
+          scope: "personal",
+          note: `Held for ${ctx.operator ?? "this operator"} only. It becomes institutional if a human approves a decision that cites it.`,
+        };
       },
     }),
 
@@ -386,14 +402,27 @@ export function buildTools(writer: Writer, ctx: { sessionId: string }) {
               approvedBy,
             ],
           );
+          // The approval is what makes knowledge institutional. Every memory this
+          // decision CITED is promoted into the org pool inside the same
+          // transaction — so a rolled-back decision cannot leave the organization
+          // believing something no human ever signed off on.
+          const promoted = await promoteMemories(client, {
+            memoryIds: memories.map((m) => m.id),
+            orgSessionId: ORG_SESSION[city],
+            decisionId: dec[0].id,
+            operator: ctx.operator,
+          });
           await client.query("COMMIT");
           await emitShipments(city, "1 rerouted");
+          if (promoted.length > 0) await emitMemories(city);
           return {
             sealed: true,
             decisionId: dec[0].id,
             carrier: risk.carrier,
             evidenceMemories: memories.length,
             citedLiveEvent: risk.event_description,
+            promotedToInstitutional: promoted.length,
+            nowOrgWide: promoted.map((p) => p.text.slice(0, 90)),
           };
         } catch (e) {
           await client.query("ROLLBACK").catch(() => {});
@@ -681,7 +710,8 @@ Hard rules — load-bearing, not style:
 - Name facilities, carriers, roadways, and localities ONLY by repeating values a tool returned. If a name is null, describe by numbers, never by an invented name.
 - An absent metric is ABSENT, not zero. Never state a number a tool did not return.
 - When the user states a constraint, observation, or decision, call remember IMMEDIATELY — with atFacility when it concerns a site.
-- Recalled memories are the org's institutional knowledge — cite them in proposals ("lane knowledge says…"), honor them or say explicitly why not.
+- Recalled memories are the org's institutional knowledge — cite them in proposals ("lane knowledge says…"), honor them or say explicitly why not. When a memory carries taughtBy, attribute it ("Dispatcher A learned this, and it was sealed by an approved decision").
+- Memory has two scopes. What a dispatcher tells you is PERSONAL to them. It becomes INSTITUTIONAL — shared with every other operator — only when a human approves a decision that cites it. Say so when you write one: it is held for them until an approval promotes it.
 - Reroutes and bookings are IRREVERSIBLE acts: never call approveReroute or bookDockSlot without the human's explicit go-ahead in this conversation.
 - If a tool reports a service unavailable or memory degraded, say so; never pretend.
 - The map is the answer; your text is the caption. Plain text only — no markdown formatting.`;
