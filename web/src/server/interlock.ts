@@ -121,8 +121,20 @@ export async function bookDock(
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});
         const pgErr = err as { code?: string; message?: string };
+        // 40003 is an AMBIGUOUS commit, not a serialization failure: the booking
+        // may or may not have landed. Inserting a booking is not idempotent, so
+        // replaying it could double-book the dock — surface it instead.
+        if (pgErr.code === "40003") {
+          emit("refused", "ambiguous commit — booking state unknown, not retried");
+          throw err;
+        }
         if (pgErr.code === "40001" && attempt < MAX_RETRIES) {
           emit("retry-40001", pgErr.message?.slice(0, 120));
+          // Exponential backoff with jitter. Retrying immediately makes N
+          // contenders on one dock thrash: only one can commit per round, so
+          // the rest burn a probe and abort again. Jitter de-synchronizes them.
+          const backoffMs = Math.min(100 * 2 ** (attempt - 1), 2000) + Math.random() * 100;
+          await new Promise((r) => setTimeout(r, backoffMs));
           continue; // fresh probe next attempt will SEE the winner's committed row
         }
         throw err;

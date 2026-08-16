@@ -27,6 +27,25 @@ else
   ccloud cluster create basic "${CLUSTER}" --cloud "${CLOUD}" --region "${REGION}"
 fi
 
+# 1b. Service account + API key. The docs describe the CLI as "authenticate with
+#     a service account, and start driving infrastructure from your terminal" —
+#     this is that path, and the same key authenticates the Managed MCP Server
+#     non-interactively (see .mcp.json, which uses OAuth for local use so no
+#     secret is ever committed). Skipped if the service account already exists.
+SA_NAME="lanememory-ci"
+SA_ID="$(ccloud service-account list --output json 2>/dev/null \
+  | python3 -c "import json,sys;print(next((a['id'] for a in json.load(sys.stdin).get('services',[]) if a.get('name')=='${SA_NAME}'),''))" 2>/dev/null || true)"
+if [ -z "${SA_ID}" ]; then
+  echo "service account ${SA_NAME}: creating"
+  ccloud service-account create "${SA_NAME}" --description "LaneMemory CI / MCP access"
+  SA_ID="$(ccloud service-account list --output json \
+    | python3 -c "import json,sys;print(next((a['id'] for a in json.load(sys.stdin).get('services',[]) if a.get('name')=='${SA_NAME}'),''))")"
+  echo "  api key (save it now — shown once):"
+  ccloud service-account api-key create "${SA_ID}" "lanememory-mcp"
+else
+  echo "service account ${SA_NAME}: exists (${SA_ID}), reusing"
+fi
+
 # 2. SQL principals. Passwords are generated here and never stored in the repo;
 #    copy them into web/.env.local (gitignored) when the script prints them.
 #    - regen_app  : the application role

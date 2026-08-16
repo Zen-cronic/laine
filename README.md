@@ -8,7 +8,20 @@ A freight-dispatch copilot whose entire memory is **CockroachDB**: geo-pinned la
 
 Status: under active build for the CockroachDB × AWS "Build with Agentic Memory" hackathon. Full README (architecture, the Slot Race, verification) lands with the submission.
 
-## What's real tonight
+## The four CockroachDB tools — all four, each load-bearing
+
+The hackathon requires two of four. LaneMemory uses all four, and each one is used for real rather than cited:
+
+| Tool | How it is used here | Where to look |
+|---|---|---|
+| **Distributed Vector Indexing** | A C-SPANN vector index with a **`session_id` prefix**, so a dispatcher's personal memory and the organization's institutional memory are recalled in **one indexed scan** (`WHERE session_id IN ($me, $org)`). CockroachDB has no spatial KNN, so geo-semantic recall is a hinted vector top-k over-fetch with an `ST_DWithin` bound applied outside it — the mechanism, not a workaround. Plan-guarded in CI. | `db/migrations/0004_memory.sql` · `web/src/server/memory.ts` · `scripts/verify-plans.mjs` |
+| **ccloud CLI** | `scripts/40_ccloud_bootstrap.sh` provisions the whole cloud footprint reproducibly: the Basic cluster, a **service account + API key** (the CLI's documented auth path, and what authenticates the MCP server non-interactively), the application role, and the two carrier SQL identities the Slot Race proof authenticates as — with least-privilege `GRANT`s and per-role `statement_timeout`. | `scripts/40_ccloud_bootstrap.sh` |
+| **Managed MCP Server** | `.mcp.json` connects the Cloud MCP server (OAuth, cluster-scoped — no secret in the repo) so schema inspection, `EXPLAIN` checks, and row-level verification were driven **through the MCP server** during development rather than a psql shell. | `.mcp.json` |
+| **Agent Skills** | We *consumed* the official skills (`npx skills add cockroachlabs/cockroachdb-skills`) — `designing-application-transactions` directly produced three fixes in this repo: exponential backoff with jitter on `40001` retries, explicit non-retry of ambiguous `40003` commits, and pool lifetime/timeout guardrails. We also **authored a skill in the same specification** and ship it in this repo. | `skills/cockroachdb-application-development/geo-semantic-agent-memory/SKILL.md` |
+
+The authored skill, [`geo-semantic-agent-memory`](skills/cockroachdb-application-development/geo-semantic-agent-memory/SKILL.md), generalizes what this project learned into a reusable capability: the prefix-scoped vector index for multi-tenant recall, the spatial-bound-outside-vector-order query shape, promotion of personal memory into institutional memory on human approval, row-level TTL as a forgetting curve, and the optimistic SERIALIZABLE interlock that refuses two agents competing for one resource.
+
+## What's real
 
 - `db/migrations/0006_freight.sql` — facilities, docks, carriers, shipments, `road_events`, `dock_bookings` (the probe index **is** the interlock), decision journal, agent registry.
 - `scripts/32_load_facilities.mjs` — 1,458 real logistics facilities (Overture places, freight/warehouse categories).
