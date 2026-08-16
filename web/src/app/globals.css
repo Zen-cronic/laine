@@ -3372,3 +3372,27 @@ a {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Memory scope pill: personal knowledge is held for one operator; institutional
+   knowledge was promoted by a human approval and is shared org-wide. */
+.memory-scope {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+.memory-scope.institutional {
+  color: #3730a3;
+  background: rgba(79, 70, 229, 0.12);
+  border-color: rgba(79, 70, 229, 0.35);
+}
+.memory-scope.personal {
+  color: #92400e;
+  background: rgba(180, 83, 9, 0.12);
+  border-color: rgba(180, 83, 9, 0.35);
+}

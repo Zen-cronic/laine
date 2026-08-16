@@ -49,6 +49,9 @@ type MemoryRow = {
   facility: string | null;
   lon: number | null;
   lat: number | null;
+  session_id: string;
+  operator: string | null;
+  promoted_by: string | null;
 };
 
 type DecisionRow = {
@@ -76,6 +79,7 @@ type RoadEventRow = {
 
 type StatsRow = {
   memories: string;
+  institutional_memories: string;
   bookings: string;
   decisions: string;
   facilities: string;
@@ -151,6 +155,7 @@ export async function GET(request: Request) {
       ),
       db.query<MemoryRow>(
         `SELECT m.id, m.kind, m.text, m.created_at::TEXT AS created_at,
+                m.session_id, m.operator, m.promoted_by,
                 f.name AS facility,
                 ST_X(m.geog::GEOMETRY) AS lon, ST_Y(m.geog::GEOMETRY) AS lat
          FROM memories m
@@ -180,11 +185,12 @@ export async function GET(request: Request) {
       db.query<StatsRow>(
         `SELECT
            (SELECT count(*) FROM memories WHERE session_id = ANY($2::UUID[]))::INT8 AS memories,
+           (SELECT count(*) FROM memories WHERE session_id = $3)::INT8 AS institutional_memories,
            (SELECT count(*) FROM dock_bookings WHERE status = 'active')::INT8 AS bookings,
            (SELECT count(*) FROM decisions)::INT8 AS decisions,
            (SELECT count(*) FROM facilities WHERE city = $1)::INT8 AS facilities,
            (SELECT count(*) FROM road_events WHERE lon BETWEEN -80.4 AND -78.4 AND lat BETWEEN 43.1 AND 44.3)::INT8 AS road_events`,
-        [city, memoryScopes],
+        [city, memoryScopes, ORG_SESSION[city]],
       ),
       exposureGeoJSON(city),
     ]);
@@ -198,6 +204,8 @@ export async function GET(request: Request) {
       liveFetchedAt,
       stats: {
         memories: Number(stats.memories),
+        institutionalMemories: Number(stats.institutional_memories),
+        personalMemories: Number(stats.memories) - Number(stats.institutional_memories),
         bookings: Number(stats.bookings),
         decisions: Number(stats.decisions),
         facilities: Number(stats.facilities),
@@ -258,6 +266,9 @@ export async function GET(request: Request) {
         facility: memory.facility,
         lon: memory.lon,
         lat: memory.lat,
+        scope: memory.session_id === ORG_SESSION[city] ? ("institutional" as const) : ("personal" as const),
+        operator: memory.operator,
+        promotedBy: memory.promoted_by,
       })),
       decisions: decisionResult.rows.map((decision) => ({
         id: decision.id,

@@ -55,6 +55,10 @@ export type MemorySummary = {
   facility: string | null;
   lon: number | null;
   lat: number | null;
+  // Personal until an approved decision promotes it; institutional after.
+  scope: "personal" | "institutional";
+  operator: string | null;   // who taught it
+  promotedBy: string | null; // the decision that made it institutional
 };
 
 export type DecisionSummary = {
@@ -85,6 +89,8 @@ export type OperationsSnapshot = {
   liveFetchedAt: string | null;
   stats: {
     memories: number;
+    institutionalMemories: number;
+    personalMemories: number;
     bookings: number;
     decisions: number;
     facilities: number;

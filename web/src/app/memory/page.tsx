@@ -79,17 +79,28 @@ export default function MemoryPage() {
             <div className="memory-browser">
               <section className="panel-card memory-list-panel" aria-labelledby="memory-list-title">
                 <div className="panel-heading">
-                  <div><span className="panel-kicker">Institutional knowledge</span><h2 id="memory-list-title">{memories.length} recalled facts</h2></div>
-                  <Badge variant="default"><Waypoints /> Org scope</Badge>
+                  <div>
+                    <span className="panel-kicker">Two scopes, one indexed scan</span>
+                    <h2 id="memory-list-title">
+                      {data?.stats.institutionalMemories ?? 0} institutional · {data?.stats.personalMemories ?? 0} personal
+                    </h2>
+                  </div>
+                  <Badge variant="default"><Waypoints /> Promoted by approval</Badge>
                 </div>
                 <div className="memory-list">
                   {memories.map((memory) => (
                     <button key={memory.id} type="button" className={cn("memory-row", selectedMemory?.id === memory.id && "is-selected")} onClick={() => setSelectedMemoryId(memory.id)}>
                       <span className="memory-kind-icon"><BrainCircuit /></span>
                       <span>
-                        <small>{memory.kind.replaceAll("_", " ")} {memory.facility ? `· ${memory.facility}` : ""}</small>
+                        <small>
+                          <span className={cn("memory-scope", memory.scope)}>{memory.scope}</span>
+                          {memory.kind.replaceAll("_", " ")} {memory.facility ? `· ${memory.facility}` : ""}
+                        </small>
                         <strong>{memory.text}</strong>
-                        <em>{formatClock(memory.createdAt)}</em>
+                        <em>
+                          {formatClock(memory.createdAt)}
+                          {memory.operator ? ` · taught by ${memory.operator}` : ""}
+                        </em>
                       </span>
                     </button>
                   ))}
@@ -107,8 +118,42 @@ export default function MemoryPage() {
                       <span><Fingerprint /><small>Memory ID</small><strong>{selectedMemory.id.slice(0, 18)}…</strong></span>
                       <span><Database /><small>Stored</small><strong>{formatClock(selectedMemory.createdAt)}</strong></span>
                       <span><MapPinned /><small>Location</small><strong>{selectedMemory.lon == null ? "Network-wide" : `${selectedMemory.lat?.toFixed(4)}, ${selectedMemory.lon.toFixed(4)}`}</strong></span>
+                      <span>
+                        <BrainCircuit /><small>Scope</small>
+                        <strong>
+                          {selectedMemory.scope === "institutional" ? "Institutional" : "Personal"}
+                          {selectedMemory.operator ? ` · ${selectedMemory.operator}` : ""}
+                        </strong>
+                      </span>
                     </div>
-                    <div className="memory-index-note"><Waypoints /><div><strong>Recall path</strong><p>Session prefix → C-SPANN similarity → optional spatial boundary → top-k evidence.</p></div></div>
+                    <div className="memory-index-note">
+                      <Waypoints />
+                      <div>
+                        {selectedMemory.scope === "institutional" && selectedMemory.promotedBy ? (
+                          <>
+                            <strong>Promoted by an approved decision</strong>
+                            <p>
+                              {selectedMemory.operator ?? "An operator"} taught this privately. It became
+                              organization-wide when a human approved a decision that cited it — sealed by
+                              decision {selectedMemory.promotedBy.slice(0, 8)}, in the same transaction as the action.
+                            </p>
+                          </>
+                        ) : selectedMemory.scope === "personal" ? (
+                          <>
+                            <strong>Personal — not yet institutional</strong>
+                            <p>
+                              Held for {selectedMemory.operator ?? "this operator"} alone. No other dispatcher can
+                              recall it until a human approves a decision that rests on it.
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <strong>Recall path</strong>
+                            <p>Session prefix → C-SPANN similarity → optional spatial boundary → top-k evidence.</p>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </>
                 )}
               </aside>
