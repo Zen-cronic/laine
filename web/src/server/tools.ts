@@ -20,6 +20,7 @@ import {
   shipmentsGeoJSON,
 } from "./lanes";
 import { memoriesGeoJSON, promoteMemories, recallMemories, writeMemory } from "./memory";
+import { truckRoute } from "./routing";
 import { screenInboundText } from "./screen";
 
 const cityParam = z.enum(LANE_CITIES).describe("Which city's network");
@@ -377,6 +378,23 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
           `lane constraints, dock rules, carrier reliability near ${risk.dest ?? risk.roadway}`,
           { lon: risk.lon, lat: risk.lat, radiusM: 15000, k: 4 },
         );
+        // Answer the two questions a dispatcher actually has: WHICH WAY, and
+        // WHAT TIME do I tell the DC. Route truck-costed from where the load is
+        // now to its destination, excluding the closure it is exposed to.
+        const direct =
+          risk.dest_lon != null && risk.dest_lat != null
+            ? await truckRoute({ lon: risk.lon, lat: risk.lat }, { lon: risk.dest_lon, lat: risk.dest_lat })
+            : null;
+        const detour =
+          risk.dest_lon != null && risk.dest_lat != null
+            ? await truckRoute(
+                { lon: risk.lon, lat: risk.lat },
+                { lon: risk.dest_lon, lat: risk.dest_lat },
+                { avoid: [{ lon: risk.event_lon, lat: risk.event_lat }] },
+              )
+            : null;
+        const eta = detour ? new Date(Date.now() + detour.durationMin * 60_000) : null;
+
         const client = await db.connect();
         try {
           await client.query("BEGIN");
@@ -384,7 +402,12 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
             `UPDATE shipments SET status = 'rerouted',
                note = concat_ws(' · ', note, $2::TEXT), updated_at = now()
              WHERE id = $1`,
-            [risk.id, `rerouted around ${risk.roadway}`],
+            [
+              risk.id,
+              detour
+                ? `rerouted around ${risk.roadway} — ${detour.distanceKm} km, ETA ${detour.durationMin} min`
+                : `rerouted around ${risk.roadway}`,
+            ],
           );
           const { rows: dec } = await client.query<{ id: string }>(
             `INSERT INTO decisions (session_id, kind, summary, evidence, approved_by)
@@ -398,6 +421,20 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
                 shipment_id: risk.id,
                 carrier: risk.carrier,
                 destination: risk.dest,
+                // The route IS the decision: sealing the geometry and both ETAs
+                // makes "rerouted how, and how much did it cost" auditable later.
+                route: detour
+                  ? {
+                      via_km: detour.distanceKm,
+                      eta_minutes: detour.durationMin,
+                      eta_at: eta?.toISOString(),
+                      direct_km: direct?.distanceKm ?? null,
+                      direct_eta_minutes: direct?.durationMin ?? null,
+                      detour_cost_minutes:
+                        direct ? detour.durationMin - direct.durationMin : null,
+                      costing: "truck",
+                    }
+                  : null,
               }),
               approvedBy,
             ],
@@ -415,6 +452,49 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
           await client.query("COMMIT");
           await emitShipments(city, "1 rerouted");
           if (promoted.length > 0) await emitMemories(city);
+          if (detour) {
+            await emitLayer(writer, {
+              layer: "routes",
+              label: `reroute · ${detour.distanceKm} km · ETA ${detour.durationMin} min`,
+              geojson: { type: "FeatureCollection", features: [detour.geometry] },
+              rowCount: 1,
+              sessionId: ctx.sessionId,
+            });
+          }
+
+          // The new ETA needs a dock window, and that booking goes through the
+          // same SERIALIZABLE interlock as everything else — so a reroute can be
+          // refused by a carrier already holding the slot. This is why the race
+          // is not a drill: it sits in the main workflow.
+          let rebooking: Record<string, unknown> = { attempted: false };
+          if (eta && risk.dest_id) {
+            const docks = await docksFor(risk.dest_id);
+            if (docks.length > 0) {
+              const windowEnd = new Date(eta.getTime() + 90 * 60_000);
+              const booking = await bookDock({
+                dockId: docks[0].id,
+                carrier: risk.carrier ?? "unassigned",
+                windowStart: eta,
+                windowEnd,
+                sessionId: ctx.sessionId,
+                decision: {
+                  summary: `Dock window for rerouted ${risk.carrier ?? "load"} at ${risk.dest}`,
+                  evidence: { reroute_decision: dec[0].id, eta_at: eta.toISOString() },
+                  approvedBy,
+                },
+              });
+              await emitBookings(city);
+              rebooking = booking.booked
+                ? { attempted: true, booked: true, dock: docks[0].name, windowStart: eta.toISOString() }
+                : {
+                    attempted: true,
+                    booked: false,
+                    heldBy: booking.conflictingCarrier,
+                    note: "The new ETA collides with a window another carrier already holds — the database refused it. Propose the next free slot.",
+                  };
+            }
+          }
+
           return {
             sealed: true,
             decisionId: dec[0].id,
@@ -423,6 +503,17 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
             citedLiveEvent: risk.event_description,
             promotedToInstitutional: promoted.length,
             nowOrgWide: promoted.map((p) => p.text.slice(0, 90)),
+            reroute: detour
+              ? {
+                  viaKm: detour.distanceKm,
+                  etaMinutes: detour.durationMin,
+                  detourCostMinutes: direct ? detour.durationMin - direct.durationMin : null,
+                }
+              : {
+                  unavailable:
+                    "no truck route was returned — either the router is down or the load is outside its tile coverage. No path or ETA is claimed; say so rather than estimating.",
+                },
+            rebooking,
           };
         } catch (e) {
           await client.query("ROLLBACK").catch(() => {});

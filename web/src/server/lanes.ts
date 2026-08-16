@@ -197,18 +197,25 @@ export type AtRiskShipment = {
   event_id: string;
   lon: number;
   lat: number;
+  event_lon: number;
+  event_lat: number;
+  dest_id: string | null;
+  dest_lon: number | null;
+  dest_lat: number | null;
 };
 
 export async function atRiskShipments(city: string): Promise<AtRiskShipment[]> {
   const { rows } = await db.query<AtRiskShipment>(
     `WITH ev AS (
-       SELECT id, roadway, direction, description, geog FROM road_events
+       SELECT id, roadway, direction, description, geog, lon, lat FROM road_events
        WHERE ${IN_FORCE_CLOSURE}
      )
      SELECT DISTINCT ON (s.id) s.id, c.name AS carrier, s.commodity, s.value_cad,
             (extract(epoch FROM (s.sla_at - now())) / 3600.0)::FLOAT8 AS sla_hours,
             f.name AS dest, ev.roadway, ev.direction,
-            ev.description AS event_description, ev.id AS event_id, s.lon, s.lat
+            ev.description AS event_description, ev.id AS event_id, s.lon, s.lat,
+            ev.lon AS event_lon, ev.lat AS event_lat,
+            f.id AS dest_id, f.lon AS dest_lon, f.lat AS dest_lat
      FROM shipments s
      JOIN ev ON ST_DWithin(s.geog, ev.geog, 5000.0)
      LEFT JOIN carriers c ON c.id = s.carrier_id

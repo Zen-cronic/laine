@@ -119,11 +119,30 @@ for (let i = 0; i < 11; i++) {
   shipmentCount++;
 }
 
+// Place the exposed loads against closures that are IN FORCE AT SEED TIME, using
+// the same predicate the exposure query uses (lanes.ts IN_FORCE_CLOSURE). The
+// naive filter picks closures that have not started, or that only shut a ramp,
+// or recurring "Nightly" projects whose ends_at spans weeks — so seeding against
+// it produced a fleet that was "at risk" of nothing, and an exposure screen that
+// emptied out whenever the demo ran outside the small window those events were
+// genuinely active. Re-run this seed before recording and the beat is always live.
 const { rows: closures } = await db.query<{ lon: number; lat: number; roadway: string; direction: string | null }>(
   `SELECT lon, lat, roadway, direction FROM road_events
-   WHERE is_full_closure AND kind = 'roadwork'
-     AND roadway IN ('HWY 401','HWY 427','QEW','HWY 400','HWY 404')
-     AND lon BETWEEN -79.9 AND -78.9 AND lat BETWEEN 43.35 AND 44.1
+   WHERE kind IN ('roadwork','accidentsAndIncidents')
+     AND is_full_closure
+     AND (starts_at IS NULL OR starts_at <= now())
+     AND (ends_at IS NULL OR ends_at > now())
+     AND description NOT ILIKE '%ramp%'
+     AND (description NOT ILIKE '%nightly%'
+          OR extract(hour FROM now() AT TIME ZONE 'America/Toronto') >= 21
+          OR extract(hour FROM now() AT TIME ZONE 'America/Toronto') < 5)
+     -- Confined to where Valhalla can actually route. Ontario 511 covers the
+     -- whole province, so an unconstrained pick lands loads on HWY 400 near
+     -- Bradford (44.00 N) — the exposure beat works there while the reroute
+     -- returns "No path could be found". These bounds are the MEASURED routable
+     -- envelope of the built tiles, probed 2026-08-16: routing succeeds to
+     -- 43.95 N and across -79.90..-78.90, wider than the Overture extract bbox.
+     AND lon BETWEEN -79.90 AND -78.90 AND lat BETWEEN 43.45 AND 43.95
    ORDER BY source_id ASC LIMIT 3`,
 );
 for (const [i, ev] of closures.entries()) {
@@ -135,7 +154,17 @@ for (const [i, ev] of closures.entries()) {
   );
   shipmentCount++;
 }
-console.log(`${shipmentCount} shipments seeded (${closures.length} approaching live closures)`);
+console.log(`${shipmentCount} shipments seeded (${closures.length} approaching closures in force right now)`);
+if (closures.length === 0) {
+  console.warn(
+    "WARNING: no corridor closure is in force inside the routable area right now,\n" +
+      "  so no load is exposed and the exposure/reroute beats will be empty.\n" +
+      "  This is correct behaviour, not a bug — Ontario 511 simply has no full\n" +
+      "  closure in the GTA at this hour. The reliable window is 21:00–05:00\n" +
+      "  Toronto time, when the HWY 401 Express nightly closures are active.\n" +
+      "  Re-run `node scripts/33_ingest_511.mjs` and re-seed then.",
+  );
+}
 
 // Org-wide lane memories: DC constraints, carrier behavior, corridor and
 // rest-area knowledge. Rest areas referenced are REAL (Ontario 511).
