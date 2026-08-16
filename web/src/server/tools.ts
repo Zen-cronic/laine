@@ -20,6 +20,7 @@ import {
   shipmentsGeoJSON,
 } from "./lanes";
 import { memoriesGeoJSON, promoteMemories, recallMemories, writeMemory } from "./memory";
+import { sendDispatchNotice } from "./notify";
 import { truckRoute } from "./routing";
 import { screenInboundText } from "./screen";
 
@@ -495,6 +496,24 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
             }
           }
 
+          // The work leaves the building: a dispatch notice to the carrier with
+          // the revised routing, the dock window, and a real calendar invite.
+          // Composed always; delivered only when SES is configured — and the
+          // result says which, so nothing is ever reported as sent that wasn't.
+          const booked = rebooking.booked === true;
+          const notice = await sendDispatchNotice({
+            carrier: risk.carrier ?? "carrier",
+            commodity: risk.commodity,
+            destination: risk.dest ?? "destination",
+            dock: booked ? String(rebooking.dock ?? "") : null,
+            windowStart: booked && eta ? eta : null,
+            windowEnd: booked && eta ? new Date(eta.getTime() + 90 * 60_000) : null,
+            aroundRoadway: risk.roadway,
+            viaKm: detour?.distanceKm ?? null,
+            etaMinutes: detour?.durationMin ?? null,
+            laneKnowledge: memories.slice(0, 3).map((m) => m.text),
+          });
+
           return {
             sealed: true,
             decisionId: dec[0].id,
@@ -503,6 +522,14 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
             citedLiveEvent: risk.event_description,
             promotedToInstitutional: promoted.length,
             nowOrgWide: promoted.map((p) => p.text.slice(0, 90)),
+            notice: {
+              provider: notice.provider,
+              delivered: notice.delivered,
+              to: notice.to,
+              subject: notice.subject,
+              calendarInvite: notice.ics ? "attached (.ics)" : "none — no dock window held",
+              ...(notice.detail ? { detail: notice.detail } : {}),
+            },
             reroute: detour
               ? {
                   viaKm: detour.distanceKm,
