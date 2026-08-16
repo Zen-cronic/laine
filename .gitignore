@@ -18,3 +18,5 @@ web/.env.local
 # Installed third-party agent skills (npx skills add cockroachlabs/cockroachdb-skills).
 # Consumed during development; not our work. Our own authored skill lives in skills/.
 .agents/
+
+film
