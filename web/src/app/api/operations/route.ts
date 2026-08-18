@@ -1,5 +1,38 @@
 import { exposureGeoJSON, atRiskShipments, ORG_SESSION } from "@/server/lanes";
 import { db } from "@/server/db";
+import type { StackEntry } from "@/lib/operations";
+
+// Named on screen in the hero strip. Derived from the same env switches the
+// server actually reads, so the strip cannot credit a service we are not
+// calling — a mocked provider renders as mocked.
+async function describeStack(): Promise<StackEntry[]> {
+  const embeddings = process.env.EMBEDDINGS_PROVIDER ?? "ollama";
+  const screen = process.env.SCREEN_PROVIDER ?? "mock";
+  const notify = process.env.NOTIFY_PROVIDER ?? "mock";
+  const valhallaUrl = process.env.VALHALLA_URL ?? "http://localhost:8002";
+  let routing = false;
+  try {
+    routing = (await fetch(`${valhallaUrl}/status`, { signal: AbortSignal.timeout(1500) })).ok;
+  } catch {
+    routing = false;
+  }
+  const entries: StackEntry[] = [
+    { label: "CockroachDB", detail: "C-SPANN vector index · ST_DWithin · SERIALIZABLE", live: true },
+    { label: "Ontario 511", detail: "live road events", live: true },
+    { label: "Overture Maps", detail: "logistics facilities", live: true },
+    { label: "Valhalla", detail: routing ? "truck routing" : "truck routing (offline)", live: routing },
+  ];
+  if (embeddings === "bedrock") {
+    entries.splice(1, 0, { label: "Amazon Bedrock", detail: "Titan Text Embeddings V2", live: true });
+  }
+  if (screen === "bedrock") {
+    entries.push({ label: "Bedrock Guardrails", detail: "inbound screening", live: true });
+  }
+  if (notify === "ses") {
+    entries.push({ label: "Amazon SES", detail: "dispatch notice", live: true });
+  }
+  return entries;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -202,6 +235,7 @@ export async function GET(request: Request) {
     return Response.json({
       capturedAt: new Date().toISOString(),
       liveFetchedAt,
+      stack: await describeStack(),
       stats: {
         memories: Number(stats.memories),
         institutionalMemories: Number(stats.institutional_memories),

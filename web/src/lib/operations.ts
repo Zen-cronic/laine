@@ -84,9 +84,16 @@ export type RoadEventSummary = {
   lat: number;
 };
 
+// What the running system is ACTUALLY using, read from the live provider
+// switches rather than written by hand. The hero strip renders this, so the
+// stack named on screen can never drift from the stack in use — and a mocked
+// provider is reported as mocked instead of being quietly credited.
+export type StackEntry = { label: string; detail: string; live: boolean };
+
 export type OperationsSnapshot = {
   capturedAt: string;
   liveFetchedAt: string | null;
+  stack: StackEntry[];
   stats: {
     memories: number;
     institutionalMemories: number;

@@ -27,6 +27,19 @@ export default function RegenMapPage() {
           }
         />
 
+        {/* Named on screen, not just spoken: the hackathon's 2026-08-15 video
+            guidance asks for the specific CockroachDB features and AWS services
+            to be visible. Driven by the live provider switches, so it cannot
+            credit a service that is currently mocked. */}
+        <div className="stack-strip" aria-label="Live stack">
+          {(data?.stack ?? []).map((entry) => (
+            <span key={entry.label} data-live={entry.live ? "true" : "false"}>
+              <strong>{entry.label}</strong>
+              <em>{entry.detail}</em>
+            </span>
+          ))}
+        </div>
+
         <div className="regen-proof-strip" aria-label="Network map data sources">
           <span>
             <DatabaseZap />
