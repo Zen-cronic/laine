@@ -21,7 +21,7 @@ import {
 } from "./lanes";
 import { memoriesGeoJSON, promoteMemories, recallMemories, writeMemory } from "./memory";
 import { sendDispatchNotice } from "./notify";
-import { truckRoute } from "./routing";
+import { snapToRoute, truckRoute } from "./routing";
 import { screenInboundText } from "./screen";
 
 const cityParam = z.enum(LANE_CITIES).describe("Which city's network");
@@ -391,7 +391,13 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
             ? await truckRoute(
                 { lon: risk.lon, lat: risk.lat },
                 { lon: risk.dest_lon, lat: risk.dest_lat },
-                { avoid: [{ lon: risk.event_lon, lat: risk.event_lat }] },
+                {
+                  // Snap onto the direct route or the exclusion is a no-op.
+                  avoid: [
+                    (direct && snapToRoute(direct, { lon: risk.event_lon, lat: risk.event_lat }))
+                      ?? { lon: risk.event_lon, lat: risk.event_lat },
+                  ],
+                },
               )
             : null;
         const eta = detour ? new Date(Date.now() + detour.durationMin * 60_000) : null;

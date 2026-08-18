@@ -33,6 +33,36 @@ function decodePolyline6(encoded: string): [number, number][] {
   return coords;
 }
 
+// Valhalla snaps an exclude_location to the nearest graph edge. When a closure
+// sits beside the road rather than on the carriageway the route uses — an
+// express lane next to a collector, a service road, the far side of a divided
+// highway — it snaps to an edge the route never touches and the exclusion is
+// silently a no-op: same distance, same time, same shape. Measured 2026-08-18
+// on a live Pickering closure: 34.983 km / 24.0 min both with and without it.
+//
+// Snapping the avoid point onto the route's OWN geometry first makes the
+// exclusion bite, so the detour is a real detour instead of the same road with
+// the same ETA. Returns the nearest vertex on the line to the given point.
+export function snapToRoute(
+  route: TruckRoute,
+  point: { lon: number; lat: number },
+): { lon: number; lat: number } | null {
+  const coords = route.geometry.geometry.coordinates;
+  if (coords.length === 0) return null;
+  // Equirectangular approximation — fine at city scale and far cheaper than
+  // haversine for a per-vertex scan.
+  const kx = Math.cos((point.lat * Math.PI) / 180);
+  let best = null as { lon: number; lat: number } | null;
+  let bestD = Infinity;
+  for (const [lon, lat] of coords) {
+    const dx = (lon - point.lon) * kx;
+    const dy = lat - point.lat;
+    const d = dx * dx + dy * dy;
+    if (d < bestD) { bestD = d; best = { lon, lat }; }
+  }
+  return best;
+}
+
 // A truck route from A to B, optionally forced to avoid a set of points — the
 // live closures the shipment is exposed to. Valhalla's exclude_locations makes
 // the router treat those spots as impassable, so the returned path is a genuine
