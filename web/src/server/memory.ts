@@ -89,7 +89,13 @@ export async function writeMemory(
   m: { kind: string; text: string; lon?: number; lat?: number; operator?: string },
 ): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const vec = await embed(m.text);
-  if (!vec) return { ok: false, reason: "embedding service unavailable (Ollama down?)" };
+  // Name the provider that actually failed. This message blamed Ollama even
+  // when the provider was Bedrock, which sent a real credential failure looking
+  // for a container that was never involved.
+  if (!vec) {
+    const provider = process.env.EMBEDDINGS_PROVIDER ?? "ollama";
+    return { ok: false, reason: `embedding service unavailable (provider: ${provider})` };
+  }
   const spatial = Number.isFinite(m.lon) && Number.isFinite(m.lat);
   const geoCols = spatial ? "$5::GEOGRAPHY, $6" : "NULL, NULL";
   const opParam = spatial ? "$7" : "$5";
