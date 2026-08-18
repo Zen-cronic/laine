@@ -30,7 +30,7 @@ const suggestedPrompts = [
 export default function Chat() {
   const [input, setInput] = useState("");
   const [sessionId] = useState(getSessionId);
-  const { mapApi, mapEpoch } = useRuntime();
+  const { mapApi, mapEpoch, claimLayer } = useRuntime();
   const scrollRef = useRef<HTMLDivElement>(null);
   const { messages, sendMessage, status, setMessages } = useChat<RegenUIMessage>({
     transport: new DefaultChatTransport({
@@ -87,6 +87,10 @@ export default function Chat() {
     for (const [layer, data] of latest) {
       if (data.status !== "ready" || painted.current.get(layer) === data.rev) continue;
       painted.current.set(layer, data.rev);
+      // The agent now owns this layer: the dashboard's periodic refresh will
+      // stop painting over it. Claimed on emit, not on arrival, so a handle
+      // fetch in flight is still protected.
+      claimLayer(layer);
       if (data.bbox) mapApi.current.flyToBbox(data.bbox);
       if (data.kind === "inline" && data.geojson) {
         mapApi.current.paint(layer, data.geojson);
@@ -99,7 +103,7 @@ export default function Chat() {
           });
       }
     }
-  }, [latest, mapApi, mapEpoch]);
+  }, [latest, mapApi, mapEpoch, claimLayer]);
 
   function submit(text: string) {
     const clean = text.trim();

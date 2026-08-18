@@ -49,7 +49,7 @@ function pointCollection(
 
 export default function NetworkWorkspace() {
   const { data } = useOperations();
-  const { mapApi, mapEpoch, notifyMapReady, theme } = useRuntime();
+  const { mapApi, mapEpoch, notifyMapReady, theme, isAgentOwned, claimEpoch } = useRuntime();
   const [signalFilter, setSignalFilter] = useState<Signal["kind"] | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [visible, setVisible] = useState<Record<string, boolean>>(() =>
@@ -184,15 +184,24 @@ export default function NetworkWorkspace() {
       }),
     };
 
-    mapApi.current.paint("routes", routes);
-    mapApi.current.paint("shipments", shipments);
-    mapApi.current.paint("roadEvents", roadEvents);
-    mapApi.current.paint("facilities", facilities);
-    mapApi.current.paint("memories", memories);
-    mapApi.current.paint("bookings", bookings);
-    mapApi.current.paint("exposure", data.exposure);
+    // The dashboard paints the standing operational picture. Any layer the
+    // agent has already answered with is HIS — repainting it here is what made
+    // six of the agent's tools invisible fifteen seconds after they ran.
+    const dashboardPaints: [LayerId, FeatureCollection][] = [
+      ["routes", routes],
+      ["shipments", shipments],
+      ["roadEvents", roadEvents],
+      ["facilities", facilities],
+      ["memories", memories],
+      ["bookings", bookings],
+      ["exposure", data.exposure],
+    ];
+    for (const [layer, collection] of dashboardPaints) {
+      if (isAgentOwned(layer)) continue;
+      mapApi.current.paint(layer, collection);
+    }
     for (const layer of layerControls) mapApi.current.setVisible(layer.id, visible[layer.id] !== false);
-  }, [data, mapApi, mapEpoch, visible]);
+  }, [data, mapApi, mapEpoch, visible, isAgentOwned, claimEpoch]);
 
   function toggleLayer(layer: LayerId) {
     setVisible((current) => ({ ...current, [layer]: !current[layer] }));
