@@ -8,6 +8,15 @@ A freight-dispatch copilot whose entire memory is **CockroachDB**: geo-pinned la
 
 Status: under active build for the CockroachDB × AWS "Build with Agentic Memory" hackathon. Full README (architecture, the Slot Race, verification) lands with the submission.
 
+## Architecture
+
+![Laine architecture — CockroachDB as the only persistent store, with Bedrock, Valhalla and Ontario 511 around it](docs/architecture.png)
+
+One database holds the vector, the geography, the transcript, the booking ledger and the decision
+journal. There is no side cache and no separate vector store. The diagram's two coloured paths are the
+two claims worth checking: memory recalled **because a truck is near it**, and a dock booking that
+**CockroachDB itself** refuses at commit.
+
 ## The four CockroachDB tools — all four, each load-bearing
 
 The hackathon requires two of four. Laine uses all four, and each one is used for real rather than cited:
