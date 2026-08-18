@@ -8,6 +8,23 @@ A freight-dispatch copilot whose entire memory is **CockroachDB**: geo-pinned la
 
 Status: under active build for the CockroachDB × AWS "Build with Agentic Memory" hackathon. Full README (architecture, the Slot Race, verification) lands with the submission.
 
+## Live deployment
+
+**https://d3op2859bj6dr9.cloudfront.net**
+
+Running on AWS: two **ECS Fargate** services behind one **Application Load Balancer** — the Next.js app and a **Valhalla** truck-routing engine serving prebuilt Ontario tiles — with **CloudFront** terminating TLS. Persistent memory is a **CockroachDB Cloud** cluster (`crdb-hackathon`, database `lanememory`) reached over the internet; there is no local database in the deployment.
+
+One command shows the database is genuinely behind it rather than fixtures:
+
+```bash
+curl -s https://d3op2859bj6dr9.cloudfront.net/api/operations \
+  | jq '{facilities: .stats.facilities, shipments: (.shipments|length), memories: (.memories|length), stack: [.stack[] | {label, live}]}'
+```
+
+At the time of writing that returns 1,461 facilities, 11 shipments and 21 memories, and every entry in the on-screen stack strip — CockroachDB, Amazon Bedrock (Titan Text Embeddings V2), Ontario 511, Overture Maps, Valhalla and Bedrock Guardrails — reporting `live: true`. The strip is derived from the switches the server actually reads, so it cannot credit a service that is not running.
+
+> **Demo timing note:** the exposure and reroute beats need a full closure in force inside the routable area. Ontario 511 reliably has one on the HWY 401 Express nightly closures, roughly **21:00–05:00 Toronto time**; outside that window the corridor may be clear and those panels legitimately render empty.
+
 ## Architecture
 
 ![Laine architecture — CockroachDB as the only persistent store, with Bedrock, Valhalla and Ontario 511 around it](docs/architecture.png)
