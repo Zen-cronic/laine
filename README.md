@@ -47,11 +47,38 @@ The hackathon requires two of four. Laine uses all four, and each one is used fo
 
 The authored skill, [`geo-semantic-agent-memory`](skills/cockroachdb-application-development/geo-semantic-agent-memory/SKILL.md), generalizes what this project learned into a reusable capability: the prefix-scoped vector index for multi-tenant recall, the spatial-bound-outside-vector-order query shape, promotion of personal memory into institutional memory on human approval, row-level TTL as a forgetting curve, and the optimistic SERIALIZABLE interlock that refuses two agents competing for one resource.
 
-## What's real
+## What is real and what is simulated
 
-- `db/migrations/0006_freight.sql` — facilities, docks, carriers, shipments, `road_events`, `dock_bookings` (the probe index **is** the interlock), decision journal, agent registry.
-- `scripts/32_load_facilities.mjs` — 1,458 real logistics facilities (Overture places, freight/warehouse categories).
-- `scripts/33_ingest_511.mjs` — live Ontario 511 snapshot: events, construction, truck rest areas, inspection stations, with provenance (`source`, `source_id`, `fetched_at`).
+Two different questions get confused in demos like this one, so they are answered separately.
+
+### The data
+
+| Layer | Status | Provenance |
+|---|---|---|
+| Logistics facilities | **Real** — 1,458 sites | Overture Maps places, freight/warehouse/distribution categories · `scripts/32_load_facilities.mjs` |
+| Road events, construction, truck rest areas, inspection stations | **Real and live** | Ontario 511, re-fetched on demand and stored with `source`, `source_id` and `fetched_at`; every event carries its fetch timestamp on screen · `scripts/33_ingest_511.mjs` |
+| Road network and truck routing | **Real** | OpenStreetMap extracts served by Valhalla, 4-axle tractor-trailer costing |
+| **Shipments, trucks, carriers, docks and dock windows** | **Simulated** — a seeded exercise | `scripts/seed-lanes.mts`, deterministic. Disclosed on screen in the app, not only here. The three demo DCs sit at facility-cluster centroids and are never a named real business. |
+| Lane memories | **Written by us as an exercise corpus**, then embedded and recalled for real | 21 seeded org memories; anything a dispatcher teaches at runtime is genuinely theirs |
+
+Nothing simulated is presented as real anywhere in the product. The agent will also tell you when a
+provider is mocked rather than letting a beat imply otherwise.
+
+### The system
+
+Everything below is real code on the shipped path, exercised by the tests in `web/scripts/`:
+
+- **Geo-semantic recall** — one CockroachDB statement ranking a C-SPANN vector index bounded by
+  `ST_DWithin`, across a dispatcher's own memory and the organisation's in a single indexed scan.
+  `scripts/verify-plans.mjs` fails the build if the planner stops using the index.
+- **The booking interlock** — a genuine `SQLSTATE 40001` under `SERIALIZABLE`, with no
+  `SELECT FOR UPDATE` anywhere in that path. `web/scripts/test-slot-race.mts` fails if the
+  conflict stops happening.
+- **Sealed decisions** — the action and the exact evidence it rested on commit in one transaction.
+- **Memory promotion** — personal becomes institutional only on human approval, exactly once,
+  enforced by a unique partial index. `web/scripts/test-promotion.mts`, 9 assertions.
+- **Schema** — `db/migrations/0006_freight.sql` and `0007_promotion.sql`; in `dock_bookings` the
+  probe index **is** the interlock.
 
 ## Run it (data plane)
 
