@@ -147,6 +147,11 @@ a {
 .app-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr) 0;
+  /* The row MUST be bounded. Without this the implicit row is `auto`, grows to
+     content height, and is merely clipped by overflow:hidden — so .app-content
+     inherits an unbounded height and its overflow:auto never scrolls. Pages
+     taller than the viewport were simply cut off. */
+  grid-template-rows: minmax(0, 1fr);
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
