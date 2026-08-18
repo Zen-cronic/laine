@@ -130,7 +130,7 @@ export function buildTools(writer: Writer, ctx: { sessionId: string; operator?: 
 
     remember: tool({
       description:
-        "Write a durable memory (dispatcher observation, constraint, decision note). If it concerns a named facility, pass atFacility so it lands on the map at that site. Persists across sessions.",
+        "Write a durable memory (dispatcher observation, constraint, decision note). Persists across sessions. ALWAYS pass atFacility when the note concerns a place — any site, yard, or terminal, not just the demo DCs; partial names match. Recall is bounded by geography, so a memory written without atFacility has NO location and can never be recalled by proximity, cited as evidence, or promoted to the organization.",
       inputSchema: z.object({
         city: cityParam,
         kind: z.enum(["site_note", "constraint", "preference", "finding"]),

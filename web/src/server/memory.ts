@@ -10,6 +10,12 @@ import { embed, EMBEDDING_DIM, toVectorLiteral } from "./embeddings";
 // query — CRDB has no spatial KNN, so "bounded spatial predicate feeding a
 // vector ordering" is the mechanism (shape verified in scripts/00_spike.sql
 // probe 2e: hinted vector top-k over-fetch inside, spatial post-filter outside).
+//
+// How far to over-fetch before the spatial post-filter. Raising this trades a
+// slightly wider index scan for recall that actually finds what is nearby;
+// leaving it at the un-bounded default silently returns one row where four
+// qualify.
+const SPATIAL_OVERFETCH = 16;
 
 export async function ensureSession(
   id: string | undefined,
@@ -181,8 +187,14 @@ export async function recallMemories(
      ) sub
      ${spatial ? "WHERE geog IS NULL OR ST_DWithin(geog, $2::GEOGRAPHY, $3)" : ""}
      ORDER BY dist ASC LIMIT $${spatial ? 4 : 2}`,
+    // The over-fetch multiplier has to scale with how much the outer filter
+    // throws away. Un-bounded recall discards nothing, so k*4 is plenty. A
+    // spatial bound is brutally selective — the nearest memories are usually
+    // NOT the top vector matches — so k*4 collapses to almost nothing.
+    // Measured 2026-08-18: four memories sat inside a 15 km bound and recall
+    // returned ONE, because the other three ranked below the 16-row cut.
     spatial
-      ? [k * 4, `SRID=4326;POINT(${opts.lon} ${opts.lat})`, radius, k]
+      ? [k * SPATIAL_OVERFETCH, `SRID=4326;POINT(${opts.lon} ${opts.lat})`, radius, k]
       : [k * 4, k],
   );
   return { memories: rows, mode: "semantic" };
