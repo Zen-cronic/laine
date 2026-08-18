@@ -7,7 +7,7 @@ import type { StackEntry } from "@/lib/operations";
 // calling — a mocked provider renders as mocked.
 async function describeStack(): Promise<StackEntry[]> {
   const embeddings = process.env.EMBEDDINGS_PROVIDER ?? "ollama";
-  const screen = process.env.SCREEN_PROVIDER ?? "mock";
+  const screen = process.env.GUARDRAILS_PROVIDER ?? "mock";
   const notify = process.env.NOTIFY_PROVIDER ?? "mock";
   const valhallaUrl = process.env.VALHALLA_URL ?? "http://localhost:8002";
   let routing = false;
