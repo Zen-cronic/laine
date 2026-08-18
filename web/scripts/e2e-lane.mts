@@ -40,7 +40,8 @@ console.log("beat 1 done: cold-start turn streamed");
 
 // Beat 2 — proposal only, no execution.
 await turn("Propose a reroute for the worst-exposed shipment.");
-const card = page.getByText("Reroute proposal", { exact: false }).first();
+// The card's kicker is the on-screen anchor (also the film's mute-test anchor).
+const card = page.getByText("Human approval required", { exact: false }).first();
 console.log("approval card:", (await card.count()) > 0 ? "visible" : "MISSING");
 
 // Beat 3 — human approves; decision seals.
@@ -52,7 +53,8 @@ console.log("reroute sealed:", (await sealedChip.count()) > 0 ? "tool chip visib
 
 // Beat 4 — the Slot Race.
 await turn("Run the slot race at DC Mississauga Dock 1 to demonstrate the booking interlock.");
-const refusal = page.getByText("refused by the database", { exact: false }).first();
+// Verbatim UI copy: "<loser> was refused by CockroachDB."
+const refusal = page.getByText("was refused by CockroachDB", { exact: false }).first();
 console.log("race rendered:", (await refusal.count()) > 0 ? "refusal banner visible" : "MISSING");
 
 // Beat 5 — screened at the gate (mock guardrail patterns must trip).
