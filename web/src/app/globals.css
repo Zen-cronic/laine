@@ -2909,31 +2909,74 @@ a {
   text-align: center;
 }
 
-.maplibregl-popup-content {
+/* Map hover popup.
+   maplibre-gl.css is imported inside map.tsx, i.e. DEEPER in the module graph
+   than globals.css, so its defaults land later in the cascade and win a plain
+   single-class selector. That is why this popup rendered as MapLibre's white
+   card wearing our light-on-dark foreground colour — near-invisible. Every rule
+   here is doubled up on .maplibregl-popup to outrank it, and the colours are
+   stated explicitly rather than inherited. */
+.maplibregl-popup .maplibregl-popup-content {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--foreground);
-  padding: 9px 11px;
-  box-shadow: 0 8px 24px oklch(0.08 0.03 250 / 0.25);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  padding: 11px 13px;
+  max-width: 280px;
+  box-shadow: 0 10px 30px oklch(0.05 0.02 250 / 0.55);
   font-family: var(--font-body), sans-serif;
-  font-size: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
-  border-top-color: var(--card);
+.maplibregl-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: var(--popover);
 }
 
-.maplibregl-popup-anchor-top .maplibregl-popup-tip {
-  border-bottom-color: var(--card);
+.maplibregl-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: var(--popover);
 }
 
-.regen-popup strong {
+.maplibregl-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--popover);
+}
+
+.maplibregl-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--popover);
+}
+
+/* The kind label reads as a category chip, not as a heading competing with the
+   body copy for attention. */
+.maplibregl-popup .regen-popup strong {
+  display: inline-block;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--primary) 18%, transparent);
+  padding: 2px 7px;
   color: var(--primary);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
 
-.regen-popup em {
+/* Body copy is the FOREGROUND token, never the muted one — this is the only
+   text in the popup and it has to survive being read over a busy basemap. */
+.maplibregl-popup .regen-popup {
+  color: var(--popover-foreground);
+}
+
+/* Do NOT hide <br>: the popup templates in map.tsx use it as the separator
+   between the category chip and the body copy. Hiding it ran "Northbound"
+   into "Nightly Maintenance". The chip is inline-block, so the break sits
+   exactly where it should. */
+
+.maplibregl-popup .regen-popup em {
+  display: block;
+  margin-top: 6px;
   color: var(--muted-foreground);
+  font-size: 11px;
+  font-style: normal;
 }
 
 /* Responsive */
