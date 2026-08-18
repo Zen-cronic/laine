@@ -98,6 +98,24 @@ if (card) {
   mark("B4 SKIPPED — approval card did not render after retry");
 }
 
+// Navigate with the copilot drawer OPEN — the transcript persists across routes,
+// which is itself the point: session state lives in CockroachDB, not the tab.
+async function visit(label, name, hold) {
+  try { await page.getByRole("link", { name, exact: false }).first().click({ timeout: 6000 }); }
+  catch { await page.goto(`${BASE}/${name.toLowerCase()}`, { waitUntil: "domcontentloaded" }); }
+  await page.waitForTimeout(hold);
+  mark(label);
+}
+
+// B4b — Command: the exception queue and the sealed decision ledger.
+await visit("B4b /command — exception queue + decision ledger", "Command", 6500);
+
+// B4c — Shipments: the triage table the dispatcher actually works.
+await visit("B4c /shipments — triage table", "Shipments", 5500);
+
+// B5pre — Docks FIRST, so the race runs with the dock timeline on screen.
+await visit("B5pre /docks — dock timeline", "Docks", 5000);
+
 // B5 — the interlock. Hold long: the refusal banner is the technical kill-shot.
 await ask("Run the slot race at DC Mississauga Dock 1 to show the booking interlock.",
           "B5 slot race", { hold: 5500 });
@@ -108,8 +126,8 @@ try {
 } catch {
   await page.goto(`${BASE}/memory`, { waitUntil: "domcontentloaded" });
 }
-await page.waitForTimeout(5000);
-mark("B7 memory surface — scope badges");
+await page.waitForTimeout(8000);
+mark("B7 /memory — two scopes, promotion, decision journal");
 
 const paints = await page.evaluate(() => ({ ...(window.__paints ?? {}) }));
 mark("END");
