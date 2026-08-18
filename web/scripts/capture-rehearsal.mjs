@@ -42,7 +42,7 @@ await page.waitForFunction(() => window.__paints?.exposure !== undefined, null, 
 await page.waitForTimeout(2500);
 mark("B1 hero on screen (stack strip + map)");
 
-await page.getByRole("button", { name: "Ask LaneMemory" }).click();
+await page.getByRole("button", { name: "Ask Laine" }).click();
 const input = page.locator("#lane-copilot-input");
 const send = page.getByRole("button", { name: "Send message" });
 

@@ -58,7 +58,7 @@ export default function ShipmentsPage() {
           eyebrow="Exercise fleet · decisions use live context"
           title="Triage the load, then inspect the evidence."
           description="Every status is backed by the shipment record, its live corridor context, and the memory available to the dispatcher agent."
-          actions={<Button onClick={() => setCopilotOpen(true)}><Sparkles /> Ask LaneMemory</Button>}
+          actions={<Button onClick={() => setCopilotOpen(true)}><Sparkles /> Ask Laine</Button>}
         />
 
         <div className="shipments-toolbar">

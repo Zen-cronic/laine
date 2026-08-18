@@ -90,7 +90,7 @@ export default function DecisionLedger({ compact = false }: { compact?: boolean 
         title: decision?.approvedBy ? `Approved by ${decision.approvedBy}` : "Dispatcher gate",
         detail: decision
           ? "The action crossed the human-in-the-loop boundary with the cited evidence attached."
-          : "LaneMemory cannot execute a reroute or dock booking without explicit approval.",
+          : "Laine cannot execute a reroute or dock booking without explicit approval.",
         meta: decision ? formatClock(decision.createdAt) : "Irreversible action blocked",
         state: decision ? "complete" : "pending",
         icon: ShieldCheck,

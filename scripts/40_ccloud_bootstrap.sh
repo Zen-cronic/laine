@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Provision LaneMemory's CockroachDB Cloud cluster and its SQL principals with
+# Provision Laine's CockroachDB Cloud cluster and its SQL principals with
 # the ccloud CLI. This is the real path the deployed app runs on — the cluster,
 # the least-privilege application role, and the two carrier identities that the
 # Slot Race proof authenticates as separately.
@@ -32,16 +32,16 @@ fi
 #     this is that path, and the same key authenticates the Managed MCP Server
 #     non-interactively (see .mcp.json, which uses OAuth for local use so no
 #     secret is ever committed). Skipped if the service account already exists.
-SA_NAME="lanememory-ci"
+SA_NAME="laine-ci"
 SA_ID="$(ccloud service-account list --output json 2>/dev/null \
   | python3 -c "import json,sys;print(next((a['id'] for a in json.load(sys.stdin).get('services',[]) if a.get('name')=='${SA_NAME}'),''))" 2>/dev/null || true)"
 if [ -z "${SA_ID}" ]; then
   echo "service account ${SA_NAME}: creating"
-  ccloud service-account create "${SA_NAME}" --description "LaneMemory CI / MCP access"
+  ccloud service-account create "${SA_NAME}" --description "Laine CI / MCP access"
   SA_ID="$(ccloud service-account list --output json \
     | python3 -c "import json,sys;print(next((a['id'] for a in json.load(sys.stdin).get('services',[]) if a.get('name')=='${SA_NAME}'),''))")"
   echo "  api key (save it now — shown once):"
-  ccloud service-account api-key create "${SA_ID}" "lanememory-mcp"
+  ccloud service-account api-key create "${SA_ID}" "laine-mcp"
 else
   echo "service account ${SA_NAME}: exists (${SA_ID}), reusing"
 fi

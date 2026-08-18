@@ -19,7 +19,7 @@ page.on("console", (m) => {
 });
 
 await page.goto(BASE, { waitUntil: "domcontentloaded" });
-await page.getByRole("button", { name: "Ask LaneMemory" }).click();
+await page.getByRole("button", { name: "Ask Laine" }).click();
 const input = page.locator("#lane-copilot-input");
 const send = page.getByRole("button", { name: "Send message" });
 

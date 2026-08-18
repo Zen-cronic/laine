@@ -16,7 +16,7 @@ await page.waitForFunction(() => {
 const dashboard = await page.evaluate(() => ({ ...window.__paints }));
 console.log("1. dashboard paints:", JSON.stringify(dashboard));
 
-await page.getByRole("button", { name: /Ask LaneMemory/i }).click();
+await page.getByRole("button", { name: /Ask Laine/i }).click();
 const box = page.getByPlaceholder(/Ask about an exposed load/i);
 await box.waitFor({ state: "visible", timeout: 10000 });
 // showFacilities({categories:['demo_dc']}) paints 3 features where the

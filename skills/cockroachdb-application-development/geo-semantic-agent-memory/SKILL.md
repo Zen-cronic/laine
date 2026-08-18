@@ -3,7 +3,7 @@ name: geo-semantic-agent-memory
 description: Designs an agent memory layer on CockroachDB that recalls by meaning AND place in one indexed scan, and that cannot record an action without the evidence it rested on. Covers C-SPANN vector indexes with a session-id prefix for multi-tenant recall, the spatial-bound-outside-vector-order query shape CockroachDB requires (there is no spatial KNN), promotion of personal memory into institutional memory on human approval, row-level TTL as a forgetting curve, and a SERIALIZABLE interlock that refuses two agents competing for the same exclusive resource. Use when building agent memory on CockroachDB, when recall must be scoped per user and per organization, when memories carry a location, or when two agents can contend for one bookable resource.
 compatibility: "CockroachDB >= 25.2 for VECTOR columns and C-SPANN vector indexes (feature.vector_index.enabled). GEOGRAPHY, inverted indexes, row-level TTL, and SERIALIZABLE are available in all supported versions. Requires a live connection to create indexes."
 metadata:
-  author: lanememory
+  author: laine
   version: "1.0"
 ---
 

@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync, renameSync } from "node:fs";
 
 const BASE = process.env.BASE ?? "http://localhost:3001";
 const OUTDIR = process.env.OUTDIR ?? "../film/captures";
-const OUT = `${OUTDIR}/take-final.mp4`;
+const OUT = `${OUTDIR}/take-laine.mp4`;
 const W = 1920, H = 1080;
 mkdirSync(OUTDIR, { recursive: true });
 
@@ -46,7 +46,7 @@ await page.waitForFunction(() => window.__paints?.exposure !== undefined, null, 
 await page.waitForTimeout(3500);
 mark("B1 hero — stack strip, live 511 badge");
 
-await page.getByRole("button", { name: "Ask LaneMemory" }).click();
+await page.getByRole("button", { name: "Ask Laine" }).click();
 await page.waitForTimeout(900);
 const input = page.locator("#lane-copilot-input");
 const send = page.getByRole("button", { name: "Send message" });
@@ -118,7 +118,7 @@ await context.close();
 await browser.close();
 if (video) renameSync(await video.path(), OUT);
 
-writeFileSync(`${OUTDIR}/take-final-beats.json`, JSON.stringify({ beats, paints, errors }, null, 2));
+writeFileSync(`${OUTDIR}/take-laine-beats.json`, JSON.stringify({ beats, paints, errors }, null, 2));
 console.log("\npaints:", JSON.stringify(paints));
 console.log("errors:", errors.length ? errors.slice(0, 3) : "none");
 console.log("runtime:", beats.at(-1).at, "s →", OUT);

@@ -1,6 +1,6 @@
-# LaneMemory
+# Laine
 
-**Freight runs on tribal knowledge. LaneMemory makes it transactional.**
+**Freight runs on tribal knowledge. Laine makes it transactional.**
 
 A freight-dispatch copilot whose entire memory is **CockroachDB**: geo-pinned lane and site knowledge recalled because a shipment is *there*, dock-appointment bookings that cannot double-book under `SERIALIZABLE`, and every reroute sealed — in the same transaction — with the memories and live road events it rested on.
 
@@ -10,7 +10,7 @@ Status: under active build for the CockroachDB × AWS "Build with Agentic Memory
 
 ## The four CockroachDB tools — all four, each load-bearing
 
-The hackathon requires two of four. LaneMemory uses all four, and each one is used for real rather than cited:
+The hackathon requires two of four. Laine uses all four, and each one is used for real rather than cited:
 
 | Tool | How it is used here | Where to look |
 |---|---|---|

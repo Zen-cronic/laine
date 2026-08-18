@@ -65,7 +65,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="brand-row">
           <LaneMark />
           <div className="brand-copy">
-            <span>LaneMemory</span>
+            <span>Laine</span>
             <small>Freight intelligence</small>
           </div>
           <Button
@@ -145,7 +145,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </Button>
             <Button variant={copilotOpen ? "secondary" : "default"} onClick={() => setCopilotOpen(!copilotOpen)}>
               {copilotOpen ? <PanelRightClose /> : <PanelRightOpen />}
-              <span className="ask-label">{copilotOpen ? "Close copilot" : "Ask LaneMemory"}</span>
+              <span className="ask-label">{copilotOpen ? "Close copilot" : "Ask Laine"}</span>
             </Button>
           </div>
         </header>
@@ -153,11 +153,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <main className="app-content">{children}</main>
       </section>
 
-      <aside className="copilot-panel" aria-label="LaneMemory copilot" aria-hidden={!copilotOpen}>
+      <aside className="copilot-panel" aria-label="Laine copilot" aria-hidden={!copilotOpen}>
         <div className="copilot-heading">
           <div>
             <span className="copilot-kicker">Persistent workspace</span>
-            <h2>LaneMemory copilot</h2>
+            <h2>Laine copilot</h2>
           </div>
           <Button variant="ghost" size="icon" onClick={() => setCopilotOpen(false)} aria-label="Close copilot">
             <PanelRightClose />

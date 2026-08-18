@@ -132,7 +132,7 @@ export default function Chat() {
 
         {messages.map((message) => (
           <article key={message.id} className="chat-message" data-role={message.role}>
-            <span className="chat-role">{message.role === "user" ? "You" : "LaneMemory"}</span>
+            <span className="chat-role">{message.role === "user" ? "You" : "Laine"}</span>
             <div className="chat-message-body">
               {message.parts.map((part, index) => {
                 if (part.type === "text") {
@@ -229,7 +229,7 @@ export default function Chat() {
           submit(input);
         }}
       >
-        <label htmlFor="lane-copilot-input" className="sr-only">Ask LaneMemory</label>
+        <label htmlFor="lane-copilot-input" className="sr-only">Ask Laine</label>
         <textarea
           id="lane-copilot-input"
           value={input}

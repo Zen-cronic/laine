@@ -16,7 +16,7 @@ const body = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "LaneMemory",
+  title: "Laine",
   description:
     "Freight dispatch copilot whose memory is CockroachDB: geo-pinned lane knowledge, dock bookings that can't double-book, decisions sealed with their evidence.",
 };
