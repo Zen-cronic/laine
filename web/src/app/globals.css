@@ -2917,10 +2917,14 @@ a {
    here is doubled up on .maplibregl-popup to outrank it, and the colours are
    stated explicitly rather than inherited. */
 .maplibregl-popup .maplibregl-popup-content {
-  border: 1px solid var(--border);
+  border: 1px solid #cbd5e1;
   border-radius: 10px;
-  background: var(--popover);
-  color: var(--popover-foreground);
+  /* Light surface with DARK ink, stated explicitly rather than inherited from
+     the theme. maplibre-gl.css is imported deeper in the module graph than this
+     file, so its white default can win the cascade; aligning with it instead of
+     fighting it means the popup is legible whichever stylesheet lands last. */
+  background: #ffffff;
+  color: #0f172a;
   padding: 11px 13px;
   max-width: 280px;
   box-shadow: 0 10px 30px oklch(0.05 0.02 250 / 0.55);
@@ -2930,19 +2934,19 @@ a {
 }
 
 .maplibregl-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
-  border-top-color: var(--popover);
+  border-top-color: #ffffff;
 }
 
 .maplibregl-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip {
-  border-bottom-color: var(--popover);
+  border-bottom-color: #ffffff;
 }
 
 .maplibregl-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
-  border-right-color: var(--popover);
+  border-right-color: #ffffff;
 }
 
 .maplibregl-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
-  border-left-color: var(--popover);
+  border-left-color: #ffffff;
 }
 
 /* The kind label reads as a category chip, not as a heading competing with the
@@ -2951,9 +2955,9 @@ a {
   display: inline-block;
   margin-bottom: 6px;
   border-radius: 5px;
-  background: color-mix(in oklch, var(--primary) 18%, transparent);
+  background: #dbeafe;
   padding: 2px 7px;
-  color: var(--primary);
+  color: #1d4ed8;
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.07em;
@@ -2963,7 +2967,8 @@ a {
 /* Body copy is the FOREGROUND token, never the muted one — this is the only
    text in the popup and it has to survive being read over a busy basemap. */
 .maplibregl-popup .regen-popup {
-  color: var(--popover-foreground);
+  color: #0f172a;
+  font-weight: 500;
 }
 
 /* Do NOT hide <br>: the popup templates in map.tsx use it as the separator
@@ -2974,7 +2979,7 @@ a {
 .maplibregl-popup .regen-popup em {
   display: block;
   margin-top: 6px;
-  color: var(--muted-foreground);
+  color: #475569;
   font-size: 11px;
   font-style: normal;
 }
