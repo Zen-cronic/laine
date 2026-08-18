@@ -95,7 +95,10 @@ await ask("Run the slot race at DC Mississauga Dock 1 to show the booking interl
           "B5 slot race", { hold: 5500 });
 
 // B6 — teach it something; it lands as PERSONAL.
-await ask("Remember this: the Ajax DC will not take drop trailers after 18:00.",
+// Name a facility that EXISTS, or the agent refuses to pin it (correctly) and
+// the memory lands Network-wide instead of as a ring on the map. Observed in
+// Take One with a fabricated "Ajax DC".
+await ask("Remember this: DC Markham will not take drop trailers after 18:00.",
           "B6 taught (personal)", { hold: 2500 });
 
 // B7 — the memory surface: personal vs institutional, and who taught it.

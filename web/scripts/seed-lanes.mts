@@ -185,17 +185,45 @@ for (const [i, dc] of dcs.entries()) {
     { kind: "finding", text: `${carriers[i % carriers.length].name} has no-showed two night windows at ${dc.name} this quarter; book daytime windows only until their dispatcher confirms otherwise.`, lon: dc.lon, lat: dc.lat, facilityId: dc.id },
   );
 }
-const mid = (a: { lon: number; lat: number }, b: { lon: number; lat: number }) =>
-  ({ lon: (a.lon + b.lon) / 2, lat: (a.lat + b.lat) / 2 });
-const m01 = mid(dcs[0], dcs[1]);
-const m12 = mid(dcs[1], dcs[2]);
+// Corridor knowledge is pinned WHERE IT APPLIES, not at a DC midpoint.
+//
+// This was the single worst defect in the seed: every corridor memory was
+// placed at the midpoint between two demo DCs, so a note about the
+// Windsor–Detroit tunnel sat in suburban Toronto ~350 km from Windsor. Recall
+// is bounded by ST_DWithin, so the geography IS the index — a memory pinned
+// where it does not apply is a memory that can never be recalled correctly,
+// and one pinned somewhere it does not belong is worse: it would surface for
+// the wrong shipment.
+//
+// Consequence worth keeping: the Windsor and Kingston notes are genuinely far
+// from the GTA, so they correctly do NOT surface for a Toronto-corridor
+// closure. That is the mechanism working, not a gap to paper over.
+const AT = {
+  hwy401Core:      { lon: -79.40, lat: 43.75 },  // 401 through North York
+  hwy401Pickering: { lon: -79.09, lat: 43.83 },  // 401 at Pickering
+  hwy401Ajax:      { lon: -79.02, lat: 43.85 },  // 401 at Ajax
+  hwy401Whitby:    { lon: -78.94, lat: 43.87 },  // 401 at Whitby
+  hwy427:          { lon: -79.57, lat: 43.68 },  // 427/401 interchange
+  bowmanville:     { lon: -78.70, lat: 43.91 },  // 401 WB inspection station
+  kingston:        { lon: -76.50, lat: 44.23 },  // 401 east, near Kingston
+  windsorTunnel:   { lon: -83.03, lat: 42.32 },  // Detroit–Windsor tunnel
+  sarnia:          { lon: -82.42, lat: 43.00 },  // Blue Water Bridge
+};
 mems.push(
-  { kind: "finding", text: `401 westbound through the core: Friday afternoon crawl adds 40–60 minutes; anything SLA-tight should roll before 14:00.`, ...m01 },
-  { kind: "finding", text: `427 ramps have nightly closures all summer — overnight runs should plan the 407 and bill the toll to the lane, not the driver.`, ...m12 },
-  { kind: "constraint", text: `Runs east past Kingston need a planned HOS break — ${restName(0)} has overnight truck parking; the next one with space is 80 km on.`, ...m01 },
-  { kind: "site_note", text: `Inspection blitzes at the 401 westbound station near Bowmanville run Thursday mornings; flatbeds should budget an extra 20 minutes.`, ...m12 },
-  { kind: "constraint", text: `Windsor–Detroit at the tunnel refuses placarded loads; hazmat crosses at the Ambassador Bridge only — plan the extra 25 minutes.`, ...m01 },
-  { kind: "finding", text: `Friday PM border: Windsor plaza backs up badly; after 14:00 the Sarnia Blue Water crossing is usually 35 minutes faster for eastbound returns.`, ...m12 },
+  { kind: "finding", text: `401 westbound through the core: Friday afternoon crawl adds 40–60 minutes; anything SLA-tight should roll before 14:00.`, ...AT.hwy401Core },
+  { kind: "finding", text: `427 ramps have nightly closures all summer — overnight runs should plan the 407 and bill the toll to the lane, not the driver.`, ...AT.hwy427 },
+  { kind: "constraint", text: `Runs east past Kingston need a planned HOS break — ${restName(0)} has overnight truck parking; the next one with space is 80 km on.`, ...AT.kingston },
+  { kind: "site_note", text: `Inspection blitzes at the 401 westbound station near Bowmanville run Thursday mornings; flatbeds should budget an extra 20 minutes.`, ...AT.bowmanville },
+  { kind: "constraint", text: `Windsor–Detroit at the tunnel refuses placarded loads; hazmat crosses at the Ambassador Bridge only — plan the extra 25 minutes.`, ...AT.windsorTunnel },
+  { kind: "finding", text: `Friday PM border: Windsor plaza backs up badly; after 14:00 the Sarnia Blue Water crossing is usually 35 minutes faster for eastbound returns.`, ...AT.sarnia },
+
+  // The 401 east of Toronto is the stretch the live nightly closures actually
+  // sit on (Pickering–Whitby), so the org's knowledge of it lives here. Without
+  // these, a reroute around a Pickering closure recalls nothing and the agent
+  // correctly reports evidenceMemories: 0 — observed on camera in Take One.
+  { kind: "constraint", text: `401 express lanes east of Pickering close nightly for resurfacing — the collectors stay open but drop to one lane; add 15 minutes eastbound after 21:00.`, ...AT.hwy401Pickering },
+  { kind: "finding", text: `When the 401 is shut at Pickering, Highway 2 through Ajax is the only sane detour — Taunton Road backs up at the Salem Road lights and costs more than it saves.`, ...AT.hwy401Ajax },
+  { kind: "site_note", text: `Whitby yards will hold a late eastbound arrival if the driver calls ahead from Pickering; unannounced late arrivals get turned away at the gate.`, ...AT.hwy401Whitby },
 );
 
 let memCount = 0;
