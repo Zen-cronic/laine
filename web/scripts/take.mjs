@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync, renameSync } from "node:fs";
 
 const BASE = process.env.BASE ?? "http://localhost:3001";
 const OUTDIR = process.env.OUTDIR ?? "../film/captures";
-const OUT = `${OUTDIR}/take-two.mp4`;
+const OUT = `${OUTDIR}/take-final.mp4`;
 const W = 1920, H = 1080;
 mkdirSync(OUTDIR, { recursive: true });
 
@@ -67,6 +67,14 @@ async function ask(text, label, { type = false, hold = 3000 } = {}) {
 await ask("A closure just landed on the 401 — what does the org already know about these lanes, and which loads are exposed?",
           "B2 recall + exposure", { type: true, hold: 4500 });
 
+// B2b — TEACH FIRST. Promotion only fires for memories the approved decision
+// actually cited, and approveReroute recalls within 15 km OF THE SHIPMENT.
+// DC Markham is ~18.5 km away, so a note pinned there can never be cited.
+// GSNS Expedite is a real Overture freight facility 4.4 km from the exposed
+// load, and the text is about staging so it ranks on the same query.
+await ask("Remember this and pin it at the GSNS Expedite facility: that yard has no overnight staging — eastbound loads waiting on a 401 reopening should stage at the Whitby truck stop instead.",
+          "B2b taught (personal)", { hold: 3000 });
+
 // B3 — proposal. Verbatim the phrasing that has worked in every green e2e run.
 await ask("Propose a reroute for the worst-exposed shipment.", "B3 proposal", { hold: 1200 });
 
@@ -94,13 +102,6 @@ if (card) {
 await ask("Run the slot race at DC Mississauga Dock 1 to show the booking interlock.",
           "B5 slot race", { hold: 5500 });
 
-// B6 — teach it something; it lands as PERSONAL.
-// Name a facility that EXISTS, or the agent refuses to pin it (correctly) and
-// the memory lands Network-wide instead of as a ring on the map. Observed in
-// Take One with a fabricated "Ajax DC".
-await ask("Remember this: DC Markham will not take drop trailers after 18:00.",
-          "B6 taught (personal)", { hold: 2500 });
-
 // B7 — the memory surface: personal vs institutional, and who taught it.
 try {
   await page.getByRole("link", { name: "Memory" }).first().click({ timeout: 5000 });
@@ -117,7 +118,7 @@ await context.close();
 await browser.close();
 if (video) renameSync(await video.path(), OUT);
 
-writeFileSync(`${OUTDIR}/take-two-beats.json`, JSON.stringify({ beats, paints, errors }, null, 2));
+writeFileSync(`${OUTDIR}/take-final-beats.json`, JSON.stringify({ beats, paints, errors }, null, 2));
 console.log("\npaints:", JSON.stringify(paints));
 console.log("errors:", errors.length ? errors.slice(0, 3) : "none");
 console.log("runtime:", beats.at(-1).at, "s →", OUT);
